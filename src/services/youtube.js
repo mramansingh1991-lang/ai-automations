@@ -138,7 +138,8 @@ export async function uploadYouTubeVideo({
   title,
   description = "",
   tags = [],
-  privacyStatus = "private"
+  privacyStatus = "private",
+  publishAt = null
 }) {
   const { stat, readFile } = await import("node:fs/promises");
   if (!filePath || typeof title !== "string" || !title.trim()) {
@@ -147,8 +148,17 @@ export async function uploadYouTubeVideo({
   if (!["private", "unlisted", "public"].includes(privacyStatus)) {
     throw new Error("Unsupported YouTube privacy status");
   }
+  if (publishAt && (privacyStatus !== "private" || !env.PUBLISHING_ENABLED)) {
+    throw new Error("Scheduled public releases require publishing to be enabled and privacyStatus=private");
+  }
   if (privacyStatus === "public" && (!env.PUBLISHING_ENABLED)) {
     throw new Error("Public publishing is disabled by configuration");
+  }
+  if (publishAt) {
+    const scheduledTime = Date.parse(publishAt);
+    if (!Number.isFinite(scheduledTime) || scheduledTime < Date.now() + 15 * 60 * 1000) {
+      throw new Error("publishAt must be at least 15 minutes in the future");
+    }
   }
   if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== "string" || tag.length > 100)) {
     throw new Error("Video tags must be an array of strings no longer than 100 characters");
@@ -166,6 +176,7 @@ export async function uploadYouTubeVideo({
     },
     status: {
       privacyStatus,
+      ...(publishAt ? { publishAt: new Date(publishAt).toISOString() } : {}),
       selfDeclaredMadeForKids: false
     }
   };
@@ -213,6 +224,7 @@ export async function uploadYouTubeVideo({
     videoId: uploaded.id,
     url: `https://www.youtube.com/shorts/${uploaded.id}`,
     privacyStatus: uploaded.status?.privacyStatus || privacyStatus,
+    publishAt: uploaded.status?.publishAt || (publishAt ? new Date(publishAt).toISOString() : null),
     uploadedAt: new Date().toISOString()
   };
 }
