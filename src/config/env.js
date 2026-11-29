@@ -14,6 +14,8 @@ const schema = z.object({
   YOUTUBE_REDIRECT_URI: z.string().url().optional(),
   YOUTUBE_REFRESH_TOKEN: z.string().optional(),
   GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_TTS_MODEL: z.string().default("gemini-2.5-flash-tts"),
+  GEMINI_TTS_VOICE: z.string().default("Kore"),
   GROQ_MODEL: z.string().default("llama-3.3-70b-versatile"),
   AUTOMATION_API_TOKEN: z.string().optional(),
   MONGODB_URI: z.string().optional(),
