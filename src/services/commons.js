@@ -152,3 +152,5 @@ export async function fetchCommonsSceneClips(visualPlan, workspace) {
   }
   return clips;
 }
+
+// Retry transient Wikimedia download throttling before failing a scene.
