@@ -44,7 +44,8 @@ app.get("/api/status", (_req, res) => {
       geminiConfigured: Boolean(env.GEMINI_API_KEY),
       groqConfigured: Boolean(env.GROQ_API_KEY),
       youtubeDataConfigured: Boolean(env.YOUTUBE_API_KEY),
-      stockFootageConfigured: Boolean(env.COVERR_API_KEY),
+      stockFootageConfigured: true,
+      stockFootageProvider: "Wikimedia Commons (no API key)",
       youtubeOAuthConfigured: youtubeOAuthConfigured(),
       youtubeRefreshTokenConfigured: Boolean(env.YOUTUBE_REFRESH_TOKEN),
       automationApiTokenConfigured: Boolean(env.AUTOMATION_API_TOKEN)
@@ -53,7 +54,7 @@ app.get("/api/status", (_req, res) => {
       trendDiscovery: Boolean(env.YOUTUBE_API_KEY),
       scriptGeneration: Boolean(env.GEMINI_API_KEY || env.GROQ_API_KEY),
       videoRendering: true,
-      privateDraftPipeline: Boolean(env.GEMINI_API_KEY && env.COVERR_API_KEY && env.YOUTUBE_API_KEY && env.YOUTUBE_REFRESH_TOKEN && env.YOUTUBE_CHANNEL_ID && youtubeOAuthConfigured()),
+      privateDraftPipeline: Boolean(env.GEMINI_API_KEY && env.YOUTUBE_API_KEY && env.YOUTUBE_REFRESH_TOKEN && env.YOUTUBE_CHANNEL_ID && youtubeOAuthConfigured()),
       scheduledPublishing: false
     },
     publishingEnabled: env.PUBLISHING_ENABLED
@@ -163,7 +164,7 @@ async function startDailyPrivateDraftJob(req, res) {
   if (!Number.isInteger(count) || count < 1 || count > 5) {
     return res.status(400).json({ error: "count must be an integer between 1 and 5" });
   }
-  const required = ["GEMINI_API_KEY", "COVERR_API_KEY", "YOUTUBE_API_KEY", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REDIRECT_URI", "YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CHANNEL_ID"];
+  const required = ["GEMINI_API_KEY", "YOUTUBE_API_KEY", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REDIRECT_URI", "YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CHANNEL_ID"];
   const missing = required.filter((key) => !env[key]);
   if (env.PUBLISHING_ENABLED) return res.status(409).json({ error: "Private-draft pipeline is locked while public publishing is enabled." });
   if (missing.length) return res.status(503).json({ error: "Pipeline credentials are incomplete.", missing });
