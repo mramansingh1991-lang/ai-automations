@@ -49,10 +49,10 @@ export async function generateHindiNarration(text, { outputPath, voice = env.GEM
     throw new Error("A temporary outputPath is required");
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_TTS_MODEL)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_TTS_MODEL)}:generateContent`;
   const response = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({
       contents: [{ parts: [{ text: `Read this Hindi narration naturally and clearly. Do not add, omit, or translate words.\n\n${text.trim()}` }] }],
       generationConfig: {
