@@ -87,9 +87,9 @@ export async function renderHindiShort({
   const captionPath = escapeFilterPath(captionFile);
   const filter = [
     "drawbox=x=70:y=170:w=940:h=1580:color=0x172554@0.45:t=fill",
-    `drawtext=fontfile='${font}':textfile='${titlePath}':fontcolor=0xFDE68A:fontsize=58:line_spacing=16:x=90:y=360:w=900:h=360:fix_bounds=true:text_shaping=1`,
-    `drawtext=fontfile='${font}':textfile='${hookPath}':fontcolor=white:fontsize=48:line_spacing=18:x=90:y=790:w=900:h=520:fix_bounds=true:text_shaping=1`,
-    `drawtext=fontfile='${font}':textfile='${captionPath}':fontcolor=0xBFDBFE:fontsize=34:line_spacing=12:x=90:y=1450:w=900:h=240:fix_bounds=true:text_shaping=1`,
+    `drawtext=fontfile='${font}':textfile='${titlePath}':fontcolor=0xFDE68A:fontsize=58:line_spacing=16:x=90:y=360:fix_bounds=true:text_shaping=1`,
+    `drawtext=fontfile='${font}':textfile='${hookPath}':fontcolor=white:fontsize=48:line_spacing=18:x=90:y=790:fix_bounds=true:text_shaping=1`,
+    `drawtext=fontfile='${font}':textfile='${captionPath}':fontcolor=0xBFDBFE:fontsize=34:line_spacing=12:x=90:y=1450:fix_bounds=true:text_shaping=1`,
     "drawbox=x=90:y=1780:w=900:h=8:color=0xF59E0B@0.9:t=fill"
   ].join(",");
   await runFfmpeg([
