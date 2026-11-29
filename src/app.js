@@ -4,6 +4,7 @@ import pino from "pino";
 import pinoHttp from "pino-http";
 import { env } from "./config/env.js";
 import { channels } from "./config/channels.js";
+import { evaluateAssetRights } from "./policy/rights.js";
 
 const logger = pino({ level: env.LOG_LEVEL });
 export const app = express();
@@ -28,6 +29,15 @@ app.get("/api/channels", (_req, res) => {
       id, displayName, language, market, timezone, enabled, requiresHumanApproval
     }))
   });
+});
+
+app.post("/api/rights/check", (req, res) => {
+  const destination = typeof req.body?.destination === "string" ? req.body.destination : "youtube";
+  if (!["youtube", "instagram", "tiktok"].includes(destination)) {
+    return res.status(400).json({ error: "Unsupported destination" });
+  }
+  const result = evaluateAssetRights(req.body?.asset, { destination });
+  return res.status(200).json(result);
 });
 
 app.use((err, _req, res, _next) => {
