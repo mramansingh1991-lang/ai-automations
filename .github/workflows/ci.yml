@@ -26,7 +26,7 @@ jobs:
       - run: npm test
 
   daily-private-drafts:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'RUN_PRIVATE_DRAFTS_NOW')
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 45
