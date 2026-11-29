@@ -36,7 +36,6 @@ jobs:
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REDIRECT_URI: ${{ secrets.YOUTUBE_REDIRECT_URI }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-      MEDIA_TEMP_ROOT: ${{ runner.temp }}/ai-media-automation
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +53,8 @@ jobs:
             if [ -z "${!name}" ]; then echo "Missing GitHub Actions secret: $name"; exit 1; fi
           done
       - name: Create and upload five private drafts
+        env:
+          MEDIA_TEMP_ROOT: ${{ runner.temp }}/ai-media-automation
         run: npm run daily
       - name: Retain failed job workspaces for up to 24 hours
         if: failure()
