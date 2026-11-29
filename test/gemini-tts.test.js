@@ -23,7 +23,7 @@ test("requests Hindi audio using a header key and writes a WAV file", async () =
         content: {
           parts: [{
             inlineData: {
-              mimeType: "audio/L16;codec=pcm;rate=24000",
+              mimeType: "audio/L16;codec=pcm;rate=48000",
               data: pcm.toString("base64")
             }
           }]
@@ -35,6 +35,8 @@ test("requests Hindi audio using a header key and writes a WAV file", async () =
     const result = await generateHindiNarration("यह एक परीक्षण हिंदी वाक्य है।", { outputPath });
     const wav = await readFile(outputPath);
     assert.equal(result.mimeType, "audio/wav");
+    assert.equal(result.sampleRate, 48000);
+    assert.equal(wav.readUInt32LE(24), 48000);
     assert.equal(wav.subarray(0, 4).toString(), "RIFF");
     assert.equal(captured.options.headers["x-goog-api-key"], "test-gemini-key");
     assert.equal(new URL(captured.url).searchParams.has("key"), false);
