@@ -59,9 +59,9 @@ export async function renderHindiShort({
   const hookFile = path.join(workspace, "hook.txt");
   const captionFile = path.join(workspace, "caption.txt");
   await Promise.all([
-    writeFile(titleFile, safeText(title, 90), { flag: "wx" }),
-    writeFile(hookFile, safeText(hook, 160), { flag: "wx" }),
-    writeFile(captionFile, safeText(caption, 220), { flag: "wx" })
+    writeFile(titleFile, wrapText(title, 20, 4), { flag: "wx" }),
+    writeFile(hookFile, wrapText(hook, 23, 6), { flag: "wx" }),
+    writeFile(captionFile, wrapText(caption, 30, 4), { flag: "wx" })
   ]);
 
   const font = escapeFilterPath(FONT_PATH);
