@@ -157,14 +157,18 @@ app.get("/auth/youtube/callback", async (req, res) => {
   }
 });
 
-async function startDailyPrivateDraftJob(_req, res) {
+async function startDailyPrivateDraftJob(req, res) {
+  const count = req.body?.count ?? 5;
+  if (!Number.isInteger(count) || count < 1 || count > 5) {
+    return res.status(400).json({ error: "count must be an integer between 1 and 5" });
+  }
   const required = ["GEMINI_API_KEY", "YOUTUBE_API_KEY", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REDIRECT_URI", "YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CHANNEL_ID"];
   const missing = required.filter((key) => !env[key]);
   if (env.PUBLISHING_ENABLED) return res.status(409).json({ error: "Private-draft pipeline is locked while public publishing is enabled." });
   if (missing.length) return res.status(503).json({ error: "Pipeline credentials are incomplete.", missing });
   if (activeDailyJobId) return res.status(409).json({ error: "A daily pipeline is already running.", jobId: activeDailyJobId });
   const jobId = randomUUID();
-  const job = { jobId, status: "queued", createdAt: new Date().toISOString(), requestedCount: 5 };
+  const job = { jobId, status: "queued", createdAt: new Date().toISOString(), requestedCount: count };
   dailyJobs.set(jobId, job);
   activeDailyJobId = jobId;
   res.status(202).json({ ...job, statusUrl: "/api/jobs/daily-private-drafts/" + jobId });
@@ -172,9 +176,9 @@ async function startDailyPrivateDraftJob(_req, res) {
     job.status = "running";
     job.startedAt = new Date().toISOString();
     try {
-      const result = await runDailyPrivateDraftPipeline({ count: 5 });
+      const result = await runDailyPrivateDraftPipeline({ count });
       job.result = result;
-      job.status = result.uploadedPrivateCount === 5 && result.failedCount === 0 ? "succeeded" : "partial";
+      job.status = result.uploadedPrivateCount === count && result.failedCount === 0 ? "succeeded" : "partial";
       job.finishedAt = new Date().toISOString();
       logger.info({ jobId, uploadedPrivateCount: result.uploadedPrivateCount, failedCount: result.failedCount }, "Daily private-draft pipeline finished");
     } catch (error) {
