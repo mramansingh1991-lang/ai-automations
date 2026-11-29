@@ -9,7 +9,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/config/env.js && node --check src/config/channels.js"
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/config/channels.js && node --check src/policy/rights.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
