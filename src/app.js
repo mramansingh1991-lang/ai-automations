@@ -5,6 +5,8 @@ import pinoHttp from "pino-http";
 import { env } from "./config/env.js";
 import { channels } from "./config/channels.js";
 import { evaluateAssetRights } from "./policy/rights.js";
+import { generateShortScripts } from "./services/ai.js";
+import { exchangeYouTubeCode, getIndiaPopularVideos, youtubeAuthorizationUrl, youtubeOAuthConfigured } from "./services/youtube.js";
 
 const logger = pino({ level: env.LOG_LEVEL });
 export const app = express();
@@ -12,7 +14,13 @@ export const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(express.json({ limit: "100kb" }));
-app.use(pinoHttp({ logger }));
+app.use(pinoHttp({ logger, redact: ["req.headers.authorization", "req.headers.x-automation-token"] }));
+
+function requireAutomationToken(req, res, next) {
+  if (!env.AUTOMATION_API_TOKEN) return res.status(503).json({ error: "Automation API is locked until AUTOMATION_API_TOKEN is configured in Render" });
+  if (req.get("x-automation-token") !== env.AUTOMATION_API_TOKEN) return res.status(401).json({ error: "Unauthorized" });
+  return next();
+}
 
 app.get("/health", (_req, res) => {
   res.status(200).json({
@@ -23,12 +31,90 @@ app.get("/health", (_req, res) => {
   });
 });
 
+app.get("/api/status", (_req, res) => {
+  res.json({
+    service: "ai-media-automation",
+    channelCount: channels.length,
+    channelLanguage: channels[0]?.language || null,
+    providers: {
+      geminiConfigured: Boolean(env.GEMINI_API_KEY),
+      groqConfigured: Boolean(env.GROQ_API_KEY),
+      youtubeDataConfigured: Boolean(env.YOUTUBE_API_KEY),
+      youtubeOAuthConfigured: youtubeOAuthConfigured(),
+      youtubeRefreshTokenConfigured: Boolean(env.YOUTUBE_REFRESH_TOKEN),
+      automationApiTokenConfigured: Boolean(env.AUTOMATION_API_TOKEN)
+    },
+    capabilities: {
+      trendDiscovery: Boolean(env.YOUTUBE_API_KEY),
+      scriptGeneration: Boolean(env.GEMINI_API_KEY || env.GROQ_API_KEY),
+      videoRendering: false,
+      scheduledPublishing: false
+    },
+    publishingEnabled: env.PUBLISHING_ENABLED
+  });
+});
+
 app.get("/api/channels", (_req, res) => {
   res.status(200).json({
     channels: channels.map(({ id, displayName, language, market, timezone, enabled, requiresHumanApproval }) => ({
       id, displayName, language, market, timezone, enabled, requiresHumanApproval
     }))
   });
+});
+
+app.get("/api/trends/india", requireAutomationToken, async (_req, res) => {
+  try {
+    const videos = await getIndiaPopularVideos();
+    return res.json({ region: "IN", source: "YouTube mostPopular chart", count: videos.length, videos, note: "Popularity signals are discovery leads, not proof of factual claims or permission to reuse footage." });
+  } catch (error) {
+    logger.warn({ message: error.message }, "Trend discovery failed");
+    return res.status(502).json({ error: "Trend discovery failed", detail: error.message });
+  }
+});
+
+app.post("/api/scripts/generate", requireAutomationToken, async (req, res) => {
+  try {
+    const topics = req.body?.topics;
+    const count = req.body?.count ?? 5;
+    const result = await generateShortScripts(topics, count);
+    return res.json({ ...result, language: "hi", channelId: "hindi-lab", requiresHumanApproval: true, publishingEnabled: false });
+  } catch (error) {
+    logger.warn({ message: error.message }, "Script generation failed");
+    return res.status(502).json({ error: "Script generation failed", detail: error.message });
+  }
+});
+
+app.get("/auth/youtube", (_req, res) => {
+  try {
+    return res.redirect(302, youtubeAuthorizationUrl());
+  } catch (error) {
+    return res.status(503).json({ error: error.message });
+  }
+});
+
+app.get("/auth/youtube/callback", async (req, res) => {
+  if (req.query.error) return res.status(400).send("YouTube authorization was not completed. You can close this page.");
+  if (typeof req.query.code !== "string" || typeof req.query.state !== "string") {
+    return res.status(400).send("Missing OAuth authorization code or state.");
+  }
+  try {
+    const result = await exchangeYouTubeCode(req.query.code, req.query.state);
+    logger.info({ channelId: result.channel.id }, "YouTube channel OAuth verified");
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    return res.json({
+      connected: true,
+      channel: result.channel,
+      refreshToken: result.refreshToken,
+      refreshTokenAlreadyConfigured: result.refreshTokenAlreadyConfigured,
+      instruction: result.refreshToken
+        ? "Copy refreshToken directly into the Render YOUTUBE_REFRESH_TOKEN environment variable. Never send it in chat or commit it to GitHub. Then redeploy."
+        : "No new refresh token was returned. If the existing token is already configured, you can close this page; otherwise revoke the app grant and repeat OAuth consent."
+    });
+  } catch (error) {
+    logger.warn({ message: error.message }, "YouTube OAuth callback failed");
+    return res.status(400).send("YouTube connection failed: " + error.message);
+  }
 });
 
 app.post("/api/rights/check", (req, res) => {
