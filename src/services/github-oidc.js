@@ -4,6 +4,8 @@ const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE = "ai-media-automation-private-drafts";
 const EXPECTED_REPOSITORY = "mramansingh1991-lang/ai-automations";
 const EXPECTED_REF = "refs/heads/main";
+const EXPECTED_OWNER_ID = "287273652";
+const EXPECTED_REPOSITORY_ID = "1476513344";
 const EXPECTED_WORKFLOW = "mramansingh1991-lang/ai-automations/.github/workflows/run-private-drafts.yml@refs/heads/main";
 
 let jwksCache;
@@ -24,7 +26,10 @@ function validateClaims(claims) {
   if (claims.ref !== EXPECTED_REF) throw new Error("Unexpected branch");
   if (claims.event_name !== "workflow_dispatch") throw new Error("Only manual workflow runs are accepted");
   if (claims.workflow_ref !== EXPECTED_WORKFLOW) throw new Error("Unexpected workflow identity");
-  if (claims.sub !== `repo:${EXPECTED_REPOSITORY}:ref:${EXPECTED_REF}`) throw new Error("Unexpected token subject");
+  if (String(claims.repository_owner_id) !== EXPECTED_OWNER_ID) throw new Error("Unexpected repository owner ID");
+  if (String(claims.repository_id) !== EXPECTED_REPOSITORY_ID) throw new Error("Unexpected repository ID");
+  const expectedSubject = `repo:mramansingh1991-lang@${EXPECTED_OWNER_ID}/ai-automations@${EXPECTED_REPOSITORY_ID}:ref:${EXPECTED_REF}`;
+  if (claims.sub !== expectedSubject) throw new Error("Unexpected token subject");
 }
 
 async function getJwks() {
