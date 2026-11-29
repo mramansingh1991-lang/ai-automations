@@ -46,7 +46,7 @@ The daily workflow uses the Gemini key for script generation and TTS; Groq is a 
 
 1. Add all GitHub Actions secrets listed above.
 2. Confirm Google OAuth is no longer in Testing mode for long-term use; reauthorize if required and update the refresh token secret.
-3. Open **Actions → Daily Hindi Shorts drafts → Run workflow**.
+3. Open **Actions → CI → Run workflow**. The same workflow runs CI tests first, then starts the private-draft job.
 4. Check the run logs. A successful run should report five `uploaded_private` results with YouTube URLs.
 5. Open YouTube Studio → Content and review the private drafts. Do not publish automatically until you have approved the video quality and facts.
 
