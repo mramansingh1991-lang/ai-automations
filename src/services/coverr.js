@@ -64,10 +64,7 @@ async function downloadClip(hit, outputPath) {
   }
   await writeFile(outputPath, bytes, { flag: "wx" });
 
-  // Coverr asks API clients to record a download after fetching a clip locally.
-  const tracked = await apiRequest(`${API_BASE}/videos/${encodeURIComponent(hit.id)}/stats/downloads`, { method: "PATCH" });
-  if (tracked.status !== 204 && !tracked.ok) throw new Error("Coverr download tracking failed");
-
+  // mp4_download is the explicit download URL; Coverr registers this request itself.
   return {
     path: outputPath,
     id: hit.id,
