@@ -6,7 +6,7 @@ import { env } from "./config/env.js";
 import { channels } from "./config/channels.js";
 import { evaluateAssetRights } from "./policy/rights.js";
 import { generateShortScripts } from "./services/ai.js";
-import { exchangeYouTubeCode, getIndiaPopularVideos, youtubeAuthorizationUrl, youtubeOAuthConfigured } from "./services/youtube.js";
+import { createYouTubeAuthorizationRequest, exchangeYouTubeCode, getIndiaPopularVideos, youtubeOAuthConfigured } from "./services/youtube.js";
 
 const logger = pino({ level: env.LOG_LEVEL });
 export const app = express();
@@ -113,7 +113,12 @@ app.post("/api/scripts/generate", requireAutomationToken, async (req, res) => {
 
 app.get("/auth/youtube", (_req, res) => {
   try {
-    return res.redirect(302, youtubeAuthorizationUrl());
+    const request = createYouTubeAuthorizationRequest();
+    res.cookie("youtube_oauth_state", request.state, {
+      httpOnly: true, secure: true, sameSite: "lax", maxAge: 10 * 60 * 1000,
+      path: "/auth/youtube/callback"
+    });
+    return res.redirect(302, request.url);
   } catch (error) {
     return res.status(503).json({ error: error.message });
   }
@@ -125,7 +130,10 @@ app.get("/auth/youtube/callback", async (req, res) => {
     return res.status(400).send("Missing OAuth authorization code or state.");
   }
   try {
-    const result = await exchangeYouTubeCode(req.query.code, req.query.state);
+    const cookieHeader = req.headers.cookie || "";
+    const cookieState = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("youtube_oauth_state="))?.slice("youtube_oauth_state=".length);
+    res.clearCookie("youtube_oauth_state", { httpOnly: true, secure: true, sameSite: "lax", path: "/auth/youtube/callback" });
+    const result = await exchangeYouTubeCode(req.query.code, req.query.state, cookieState ? decodeURIComponent(cookieState) : null);
     logger.info({ channelId: result.channel.id }, "YouTube channel OAuth verified");
     res.set("Cache-Control", "no-store");
     res.set("Referrer-Policy", "no-referrer");
