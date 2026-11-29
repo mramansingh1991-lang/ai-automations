@@ -7,6 +7,7 @@ const schema = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   PUBLISHING_ENABLED: z.string().default("false").transform((v) => v.toLowerCase() === "true"),
   GEMINI_API_KEY: z.string().optional(),
+  COVERR_API_KEY: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
   YOUTUBE_API_KEY: z.string().optional(),
   YOUTUBE_CLIENT_ID: z.string().optional(),
