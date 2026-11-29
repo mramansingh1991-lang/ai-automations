@@ -14,7 +14,7 @@ export const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(express.json({ limit: "100kb" }));
-app.use(pinoHttp({ logger, redact: ["req.headers.authorization", "req.headers.x-automation-token"] }));
+app.use(pinoHttp({ logger, redact: ["req.headers.authorization", "req.headers.x-automation-token", "req.headers.cookie", "req.url"] }));
 
 function requireAutomationToken(req, res, next) {
   if (!env.AUTOMATION_API_TOKEN) return res.status(503).json({ error: "Automation API is locked until AUTOMATION_API_TOKEN is configured in Render" });
