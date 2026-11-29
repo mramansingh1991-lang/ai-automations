@@ -42,6 +42,7 @@ After YouTube OAuth, add `YOUTUBE_REFRESH_TOKEN` directly in Render. The OAuth r
 - `GET /auth/youtube` — begin Google OAuth
 - `GET /auth/youtube/callback` — OAuth callback
 - `GET /api/trends/india` — protected India popularity feed
+- `POST /api/research/daily` — protected discovery of three high-view India topic leads plus five Hindi script drafts (not finished videos)
 - `POST /api/scripts/generate` — protected Hindi script generation; JSON body: `{"topics":["topic 1","topic 2","topic 3"],"count":5}`
 - `POST /api/rights/check` — evidence screening
 
