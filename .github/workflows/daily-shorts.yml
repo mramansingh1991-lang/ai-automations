@@ -1,0 +1,55 @@
+name: Daily Hindi Shorts drafts
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-hindi-shorts
+  cancel-in-progress: false
+
+jobs:
+  create-private-drafts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NODE_ENV: production
+      PUBLISHING_ENABLED: "false"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REDIRECT_URI: ${{ secrets.YOUTUBE_REDIRECT_URI }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      MEDIA_TEMP_ROOT: ${{ runner.temp }}/ai-media-automation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install FFmpeg and Hindi font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Install Node dependencies
+        run: npm install
+      - name: Verify required credentials exist
+        run: |
+          for name in GEMINI_API_KEY YOUTUBE_API_KEY YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REDIRECT_URI YOUTUBE_REFRESH_TOKEN; do
+            if [ -z "${!name}" ]; then echo "Missing GitHub Actions secret: $name"; exit 1; fi
+          done
+      - name: Create and upload five private drafts
+        run: npm run daily
+      - name: Retain failed job workspaces for up to 24 hours
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-short-workspaces
+          path: ${{ runner.temp }}/ai-media-automation/
+          retention-days: 1
+          if-no-files-found: ignore
