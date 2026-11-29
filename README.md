@@ -41,6 +41,10 @@ Channel configuration: `GET /api/channels`
 
 Publishing is deliberately disabled. Do not enable it until official OAuth is configured, the target channel is verified, the rendered asset and metadata pass quality checks, and the owner explicitly approves the exact upload. Never commit API keys, OAuth secrets, refresh tokens, passwords or recovery codes.
 
-## Deployment
+## Render deployment preview
 
-Not deployed yet. Cloud rendering, persistent job execution, database, object storage, monitoring and provider costs must be selected and tested before production use.
+This repository includes a Render Blueprint for a low-cost API preview. It keeps publishing disabled and does not provision AI workers, databases, media storage, or YouTube credentials. Free web services can spin down after inactivity, so this is not the always-on production automation stack.
+
+Deploy from the Render dashboard by creating a new Blueprint and selecting this repository, or use the [Render Blueprint deploy flow](https://render.com/deploy?repo=https://github.com/mramansingh1991-lang/ai-automations). Review the resources and approve deployment in your own Render account. After deployment, verify `GET /health` on the generated service URL.
+
+Do not add provider keys until the corresponding integration is implemented and reviewed. Publishing remains disabled.
