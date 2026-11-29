@@ -21,7 +21,7 @@ function runFfmpeg(args) {
 
 function wrapText(value, maxLength, maxLines) {
   if (typeof value !== "string") return "";
-  const cleaned = value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   const words = cleaned.split(" ");
   const segmenter = new Intl.Segmenter("hi", { granularity: "grapheme" });
   const lines = [];
@@ -38,7 +38,7 @@ function wrapText(value, maxLength, maxLines) {
     if (lines.length >= maxLines) break;
   }
   if (line && lines.length < maxLines) lines.push(line);
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 function escapeFilterPath(value) {
