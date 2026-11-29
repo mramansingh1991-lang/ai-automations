@@ -6,7 +6,7 @@ import { getIndiaPopularVideos, getYouTubeAuthorizedChannel, uploadYouTubeVideo 
 import { generateShortScripts } from "./ai.js";
 import { generateHindiNarration } from "./tts.js";
 import { renderHindiShort } from "./render.js";
-import { fetchCoverrSceneClips } from "./coverr.js";
+import { fetchCommonsSceneClips } from "./commons.js";
 import { cleanupExpiredFailedWorkspaces, deleteUploadedJobWorkspace } from "../privacy/retention.js";
 
 function validateScript(script, index) {
@@ -36,7 +36,6 @@ function hashtags(script) {
 export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
   if (!Number.isInteger(count) || count < 1 || count > 5) throw new Error("Daily pipeline count must be between 1 and 5");
   if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is required for Hindi narration");
-  if (!env.COVERR_API_KEY) throw new Error("COVERR_API_KEY is required for real stock footage");
   if (!env.YOUTUBE_REFRESH_TOKEN || !env.YOUTUBE_CHANNEL_ID) throw new Error("YouTube private-draft credentials are incomplete");
   if (env.PUBLISHING_ENABLED) throw new Error("This private-draft pipeline refuses to run while public publishing is enabled");
 
@@ -64,9 +63,9 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
       const audioPath = path.join(jobDirectory, "narration.wav");
       const videoPath = path.join(jobDirectory, "short.mp4");
       await generateHindiNarration(script.scriptHindi, { outputPath: audioPath });
-      const clips = await fetchCoverrSceneClips(script.visualPlan, jobDirectory);
+      const clips = await fetchCommonsSceneClips(script.visualPlan, jobDirectory);
       const rendered = await renderHindiShort({ audioPath, outputPath: videoPath, workspace: jobDirectory, title: script.title, hook: script.hook, clips });
-      const credits = rendered.footageCredits.map((item) => `Video: ${item.title}${item.creator ? ` by ${item.creator}` : ""} — Coverr (${item.pageUrl})`);
+      const credits = rendered.footageCredits.map((item) => `Video: ${item.title}${item.creator ? ` by ${item.creator}` : ""} — ${item.source} — ${item.license} (${item.pageUrl})${item.licenseUrl ? ` | License: ${item.licenseUrl}` : ""}`);
       const uploaded = await uploadYouTubeVideo({
         filePath: videoPath,
         title: script.title,
@@ -87,7 +86,7 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
         privacyStatus: "private"
       });
       await deleteUploadedJobWorkspace({ tempRoot: root, jobDirectory });
-      results.push({ index: index + 1, status: "uploaded_private", videoId: uploaded.videoId, url: uploaded.url, durationSeconds: rendered.durationSeconds, bytes: rendered.bytes, sceneCount: rendered.sceneCount, footageSource: "Coverr", aiProvider: generated.provider });
+      results.push({ index: index + 1, status: "uploaded_private", videoId: uploaded.videoId, url: uploaded.url, durationSeconds: rendered.durationSeconds, bytes: rendered.bytes, sceneCount: rendered.sceneCount, footageSource: "Wikimedia Commons", aiProvider: generated.provider });
     } catch (error) {
       results.push({ index: index + 1, status: "failed", reason: error.message.slice(0, 300), retainedForRetry: Boolean(jobDirectory) });
     }
@@ -100,6 +99,6 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
     uploadedPrivateCount: results.filter((item) => item.status === "uploaded_private").length,
     failedCount: results.filter((item) => item.status === "failed").length,
     results, publicPublishing: false,
-    note: "Private drafts only. Every successful video contains five real Coverr stock-footage scenes. Review factual claims, footage relevance and narration in YouTube Studio before manually publishing."
+    note: "Private drafts only. Every successful video contains five real moving-footage scenes from Wikimedia Commons with reusable-license metadata and attribution. Review factual claims, footage relevance and narration in YouTube Studio before manually publishing."
   };
 }
