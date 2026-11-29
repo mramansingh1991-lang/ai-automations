@@ -94,11 +94,25 @@ async function searchScene(query, usedTitles) {
 }
 
 async function downloadClip(asset, outputPath) {
-  const response = await fetch(asset.url, {
-    headers: { "User-Agent": USER_AGENT },
-    signal: AbortSignal.timeout(90000)
-  });
-  if (!response.ok) throw new Error(`Wikimedia Commons video download failed (${response.status})`);
+  let response;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    response = await fetch(asset.url, {
+      headers: { "User-Agent": USER_AGENT, Accept: "*/*" },
+      signal: AbortSignal.timeout(90000)
+    });
+    if (response.ok) break;
+    const status = response.status;
+    const retryAfter = Number(response.headers.get("retry-after") || 0);
+    await response.body?.cancel().catch(() => {});
+    if (![429, 500, 502, 503, 504].includes(status) || attempt === 3) {
+      throw new Error(`Wikimedia Commons video download failed (${status})`);
+    }
+    const waitMs = retryAfter > 0
+      ? Math.min(retryAfter * 1000, 30000)
+      : [2000, 5000, 12000][attempt];
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  if (!response?.ok) throw new Error("Wikimedia Commons video download failed after retries");
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons video exceeds the 80 MB safety limit");
   const bytes = Buffer.from(await response.arrayBuffer());
