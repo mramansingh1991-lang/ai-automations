@@ -1,0 +1,22 @@
+{
+  "name": "ai-media-automation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A safety-first multi-channel AI media automation platform.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test",
+    "check": "node --check src/server.js && node --check src/config/env.js && node --check src/config/channels.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "pino": "^9.7.0",
+    "pino-http": "^10.5.0",
+    "zod": "^3.25.0"
+  }
+}
