@@ -44,11 +44,13 @@ jobs:
           const { value: oidcToken } = await oidcResponse.json();
 
           const count = Number(process.env.VIDEO_COUNT);
-            if (!Number.isInteger(count) || count < 1 || count > 5) throw new Error("Video count must be an integer from 1 to 5");
-            const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/github-actions`, {
-              method: "POST",
-              headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
-              body: JSON.stringify({ count }),
+          if (!Number.isInteger(count) || count < 1 || count > 5) {
+            throw new Error("Video count must be an integer from 1 to 5");
+          }
+          const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/github-actions`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ count }),
             signal: AbortSignal.timeout(90000)
           });
           const body = await response.text();
