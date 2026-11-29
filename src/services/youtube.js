@@ -216,3 +216,17 @@ export async function uploadYouTubeVideo({
     uploadedAt: new Date().toISOString()
   };
 }
+
+
+export async function getYouTubeAuthorizedChannel() {
+  const accessToken = await refreshYouTubeAccessToken();
+  const response = await fetch(`${YOUTUBE_API}/channels?part=id,snippet&mine=true`, {
+    headers: { authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || "Could not verify the authorized YouTube channel");
+  const channel = data.items?.[0];
+  if (!channel?.id) throw new Error("The authorized Google account has no YouTube channel");
+  return { id: channel.id, title: channel.snippet?.title || "YouTube channel" };
+}
