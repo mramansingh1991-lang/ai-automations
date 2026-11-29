@@ -6,6 +6,16 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   PUBLISHING_ENABLED: z.string().default("false").transform((v) => v.toLowerCase() === "true"),
+  GEMINI_API_KEY: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
+  YOUTUBE_API_KEY: z.string().optional(),
+  YOUTUBE_CLIENT_ID: z.string().optional(),
+  YOUTUBE_CLIENT_SECRET: z.string().optional(),
+  YOUTUBE_REDIRECT_URI: z.string().url().optional(),
+  YOUTUBE_REFRESH_TOKEN: z.string().optional(),
+  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+  GROQ_MODEL: z.string().default("llama-3.3-70b-versatile"),
+  AUTOMATION_API_TOKEN: z.string().optional(),
   MONGODB_URI: z.string().optional(),
   REDIS_URL: z.string().optional()
 });
