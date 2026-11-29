@@ -5,7 +5,7 @@ import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 
 process.env.GEMINI_API_KEY = "test-gemini-key";
-process.env.GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
+process.env.GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
 process.env.GEMINI_TTS_VOICE = "Kore";
 
 const { generateHindiNarration } = await import("../src/services/tts.js");
