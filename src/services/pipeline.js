@@ -103,6 +103,9 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
           "",
           "यह वीडियो AI-सहायता से तैयार किया गया मूल हिंदी ड्राफ्ट है। प्रकाशित करने से पहले तथ्यों और सभी दावों की जाँच करें।",
           "",
+          "स्रोत जाँचें:",
+          ...(script.sourceUrls || []),
+          "",
           hashtags(script).map((tag) => "#" + tag).join(" ")
         ].filter(Boolean).join("\n"),
         tags: hashtags(script),
