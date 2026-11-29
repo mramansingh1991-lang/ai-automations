@@ -19,8 +19,11 @@ function validateScript(script, index) {
     }
   }
   if (script.scriptHindi.length > 7000) throw new Error(`Script ${index + 1} is too long for narration`);
-  if (Array.isArray(script.factChecks) && script.factChecks.length === 0) {
+  if (!Array.isArray(script.factChecks) || script.factChecks.length === 0) {
     throw new Error(`Script ${index + 1} has no fact-check prompts`);
+  }
+  if (!Array.isArray(script.sourceUrls) || script.sourceUrls.length === 0) {
+    throw new Error(`Script ${index + 1} has no source URLs for review`);
   }
   return script;
 }
@@ -90,7 +93,7 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
         workspace: jobDirectory,
         title: script.title,
         hook: script.hook,
-        caption: script.visualPlan || script.description || "मूल हिंदी जानकारी"
+        caption: Array.isArray(script.visualPlan) ? script.visualPlan.join(" • ") : (script.visualPlan || script.description || "मूल हिंदी जानकारी")
       });
       const uploaded = await uploadYouTubeVideo({
         filePath: videoPath,
