@@ -205,40 +205,6 @@ app.post("/api/jobs/daily-private-drafts/github-actions", async (req, res) => {
   }
   return startDailyPrivateDraftJob(req, res);
 });
-  const required = ["GEMINI_API_KEY", "YOUTUBE_API_KEY", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REDIRECT_URI", "YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CHANNEL_ID"];
-  const missing = required.filter((key) => !env[key]);
-  if (env.PUBLISHING_ENABLED) return res.status(409).json({ error: "Private-draft pipeline is locked while public publishing is enabled." });
-  if (missing.length) return res.status(503).json({ error: "Pipeline credentials are incomplete.", missing });
-  if (activeDailyJobId) return res.status(409).json({ error: "A daily pipeline is already running.", jobId: activeDailyJobId });
-  const jobId = randomUUID();
-  const job = { jobId, status: "queued", createdAt: new Date().toISOString(), requestedCount: 5 };
-  dailyJobs.set(jobId, job);
-  activeDailyJobId = jobId;
-  res.status(202).json({ ...job, statusUrl: "/api/jobs/daily-private-drafts/" + jobId });
-  setImmediate(async () => {
-    job.status = "running";
-    job.startedAt = new Date().toISOString();
-    try {
-      const result = await runDailyPrivateDraftPipeline({ count: 5 });
-      job.result = result;
-      job.status = result.uploadedPrivateCount === 5 && result.failedCount === 0 ? "succeeded" : "partial";
-      job.finishedAt = new Date().toISOString();
-      logger.info({ jobId, uploadedPrivateCount: result.uploadedPrivateCount, failedCount: result.failedCount }, "Daily private-draft pipeline finished");
-    } catch (error) {
-      job.status = "failed";
-      job.error = String(error?.message || "Pipeline failed").slice(0, 500);
-      job.finishedAt = new Date().toISOString();
-      logger.error({ jobId, message: job.error }, "Daily private-draft pipeline failed");
-    } finally {
-      if (activeDailyJobId === jobId) activeDailyJobId = null;
-      while (dailyJobs.size > 25) {
-        const oldest = dailyJobs.keys().next().value;
-        if (oldest === activeDailyJobId) break;
-        dailyJobs.delete(oldest);
-      }
-    }
-  });
-});
 
 async function readDailyPrivateDraftJob(req, res) {
   const job = dailyJobs.get(req.params.jobId);
@@ -257,12 +223,6 @@ app.get("/api/jobs/daily-private-drafts/:jobId/github-actions", async (req, res)
     return res.status(401).json({ error: "Unauthorized GitHub Actions request" });
   }
   return readDailyPrivateDraftJob(req, res);
-});
-
-// Keep the legacy token-protected status route available.
-  const job = dailyJobs.get(req.params.jobId);
-  if (!job) return res.status(404).json({ error: "Job not found in this service instance." });
-  return res.json(job);
 });
 
 app.post("/api/rights/check", (req, res) => {
