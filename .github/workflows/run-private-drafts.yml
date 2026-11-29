@@ -1,0 +1,91 @@
+name: Run Private Drafts
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type RUN to create five private YouTube drafts"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: daily-private-drafts
+  cancel-in-progress: false
+
+jobs:
+  create-private-drafts:
+    if: ${{ inputs.confirm == 'RUN' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Request GitHub OIDC token and start private-draft job
+        id: start
+        env:
+          OIDC_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          OIDC_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+          API_BASE_URL: https://ai-media-automation-api.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const audience = "ai-media-automation-private-drafts";
+          const oidcUrl = new URL(process.env.OIDC_REQUEST_URL);
+          oidcUrl.searchParams.set("audience", audience);
+          const oidcResponse = await fetch(oidcUrl, {
+            headers: { Authorization: `Bearer ${process.env.OIDC_REQUEST_TOKEN}` }
+          });
+          if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
+          const { value: oidcToken } = await oidcResponse.json();
+
+          const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/github-actions`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
+            body: "{}",
+            signal: AbortSignal.timeout(90000)
+          });
+          const body = await response.text();
+          if (!response.ok) throw new Error(`API rejected job: HTTP ${response.status}: ${body}`);
+          const job = JSON.parse(body);
+          if (!job.jobId) throw new Error("API did not return a job ID");
+          await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}\n`));
+          console.log(`Started private-draft job: ${job.jobId}`);
+          NODE
+
+      - name: Wait for private drafts to finish
+        env:
+          OIDC_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          OIDC_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+          API_BASE_URL: https://ai-media-automation-api.onrender.com
+          JOB_ID: ${{ steps.start.outputs.job_id }}
+        run: |
+          node --input-type=module <<'NODE'
+          const audience = "ai-media-automation-private-drafts";
+          const deadline = Date.now() + 230 * 60 * 1000;
+          const oidcUrl = new URL(process.env.OIDC_REQUEST_URL);
+          oidcUrl.searchParams.set("audience", audience);
+          const oidcResponse = await fetch(oidcUrl, {
+            headers: { Authorization: `Bearer ${process.env.OIDC_REQUEST_TOKEN}` }
+          });
+          if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
+          const { value: oidcToken } = await oidcResponse.json();
+
+          while (Date.now() < deadline) {
+            const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/${process.env.JOB_ID}/github-actions`, {
+              headers: { Authorization: `Bearer ${oidcToken}` },
+              signal: AbortSignal.timeout(30000)
+            });
+            const body = await response.text();
+            if (!response.ok) throw new Error(`Status check failed: HTTP ${response.status}: ${body}`);
+            const job = JSON.parse(body);
+            console.log(`Job status: ${job.status}`);
+            if (["succeeded", "partial", "failed"].includes(job.status)) {
+              console.log(JSON.stringify(job, null, 2));
+              if (job.status !== "succeeded") process.exitCode = 1;
+              process.exit();
+            }
+            await new Promise((resolve) => setTimeout(resolve, 30000));
+          }
+          throw new Error("Timed out waiting for the private-draft job");
+          NODE
