@@ -130,3 +130,89 @@ export async function refreshYouTubeAccessToken() {
   if (!response.ok) throw new Error(data.error_description || data.error || "YouTube token refresh failed");
   return data.access_token;
 }
+
+
+export async function uploadYouTubeVideo({
+  filePath,
+  title,
+  description = "",
+  tags = [],
+  privacyStatus = "private"
+}) {
+  const { stat, readFile } = await import("node:fs/promises");
+  if (!filePath || typeof title !== "string" || !title.trim()) {
+    throw new Error("A video file path and non-empty title are required");
+  }
+  if (!["private", "unlisted", "public"].includes(privacyStatus)) {
+    throw new Error("Unsupported YouTube privacy status");
+  }
+  if (privacyStatus === "public" && (!env.PUBLISHING_ENABLED)) {
+    throw new Error("Public publishing is disabled by configuration");
+  }
+  if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== "string" || tag.length > 100)) {
+    throw new Error("Video tags must be an array of strings no longer than 100 characters");
+  }
+  const details = await stat(filePath);
+  if (!details.isFile() || details.size < 1024) throw new Error("Rendered video file is missing or too small");
+  const video = await readFile(filePath);
+  const accessToken = await refreshYouTubeAccessToken();
+  const metadata = {
+    snippet: {
+      title: title.trim().slice(0, 100),
+      description: String(description).slice(0, 5000),
+      tags: tags.slice(0, 30),
+      categoryId: "27"
+    },
+    status: {
+      privacyStatus,
+      selfDeclaredMadeForKids: false
+    }
+  };
+  const init = await fetch(`${YOUTUBE_API}/videos?uploadType=resumable&part=snippet,status`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json; charset=UTF-8",
+      "x-upload-content-type": "video/mp4",
+      "x-upload-content-length": String(video.length)
+    },
+    body: JSON.stringify(metadata),
+    signal: AbortSignal.timeout(30000)
+  });
+  if (!init.ok) {
+    const data = await init.json().catch(() => ({}));
+    throw new Error(data.error?.message || `YouTube upload initialization failed (${init.status})`);
+  }
+  const uploadUrl = init.headers.get("location");
+  if (!uploadUrl) throw new Error("YouTube did not return a resumable upload session");
+  let response;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      response = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: {
+          "content-type": "video/mp4",
+          "content-length": String(video.length)
+        },
+        body: video,
+        signal: AbortSignal.timeout(180000)
+      });
+      if (response.ok) break;
+      if (![500, 502, 503, 504].includes(response.status) || attempt === 2) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error?.message || `YouTube video upload failed (${response.status})`);
+      }
+    } catch (error) {
+      if (attempt === 2 || error.message.startsWith("YouTube video upload failed")) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** attempt)));
+  }
+  const uploaded = await response.json().catch(() => ({}));
+  if (!uploaded.id) throw new Error("YouTube upload completed without returning a video ID");
+  return {
+    videoId: uploaded.id,
+    url: `https://www.youtube.com/shorts/${uploaded.id}`,
+    privacyStatus: uploaded.status?.privacyStatus || privacyStatus,
+    uploadedAt: new Date().toISOString()
+  };
+}
