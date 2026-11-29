@@ -4,6 +4,7 @@ import { env } from "../config/env.js";
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const YOUTUBE_API = "https://www.googleapis.com/youtube/v3";
+const YOUTUBE_UPLOAD_API = "https://www.googleapis.com/upload/youtube/v3";
 
 function oauthConfigured() {
   return Boolean(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REDIRECT_URI);
@@ -168,7 +169,7 @@ export async function uploadYouTubeVideo({
       selfDeclaredMadeForKids: false
     }
   };
-  const init = await fetch(`${YOUTUBE_API}/videos?uploadType=resumable&part=snippet,status`, {
+  const init = await fetch(`${YOUTUBE_UPLOAD_API}/videos?uploadType=resumable&part=snippet,status`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${accessToken}`,
@@ -191,8 +192,7 @@ export async function uploadYouTubeVideo({
       response = await fetch(uploadUrl, {
         method: "PUT",
         headers: {
-          "content-type": "video/mp4",
-          "content-length": String(video.length)
+          "content-type": "video/mp4"
         },
         body: video,
         signal: AbortSignal.timeout(180000)
