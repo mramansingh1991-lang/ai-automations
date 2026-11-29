@@ -72,6 +72,33 @@ app.get("/api/trends/india", requireAutomationToken, async (_req, res) => {
   }
 });
 
+app.post("/api/research/daily", requireAutomationToken, async (_req, res) => {
+  try {
+    const videos = await getIndiaPopularVideos();
+    const leads = videos
+      .filter((video) => video.title && video.url)
+      .sort((a, b) => b.views - a.views)
+      .slice(0, 3)
+      .map((video) => ({ topicLead: video.title, sourceVideoUrl: video.url, channel: video.channelTitle, views: video.views }));
+    if (leads.length < 1) return res.status(502).json({ error: "No India popularity signals were returned" });
+    const result = await generateShortScripts(leads, 5);
+    return res.json({
+      date: new Date().toISOString().slice(0, 10),
+      region: "IN",
+      discoveredTopicLeads: leads,
+      ...result,
+      language: "hi",
+      channelId: "hindi-lab",
+      requiresHumanApproval: true,
+      publishingEnabled: false,
+      note: "These are research leads and AI-generated drafts, not verified news or finished videos. Fact-check every claim and independently verify all asset rights before use."
+    });
+  } catch (error) {
+    logger.warn({ message: error.message }, "Daily research failed");
+    return res.status(502).json({ error: "Daily research failed", detail: error.message });
+  }
+});
+
 app.post("/api/scripts/generate", requireAutomationToken, async (req, res) => {
   try {
     const topics = req.body?.topics;
