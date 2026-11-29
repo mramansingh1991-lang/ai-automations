@@ -13,6 +13,7 @@ const schema = z.object({
   YOUTUBE_CLIENT_SECRET: z.string().optional(),
   YOUTUBE_REDIRECT_URI: z.string().url().optional(),
   YOUTUBE_REFRESH_TOKEN: z.string().optional(),
+  YOUTUBE_CHANNEL_ID: z.string().optional(),
   GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
   GEMINI_TTS_MODEL: z.string().default("gemini-2.5-flash-tts"),
   GEMINI_TTS_VOICE: z.string().default("Kore"),
