@@ -11,7 +11,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/config/channels.js && node --check src/services/ai.js && node --check src/services/coverr.js && node --check src/services/youtube.js && node --check src/policy/rights.js && node --check src/services/tts.js && node --check src/services/render.js && node --check src/services/pipeline.js && node --check src/scripts/daily.js",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/config/channels.js && node --check src/services/ai.js && node --check src/services/commons.js && node --check src/services/youtube.js && node --check src/policy/rights.js && node --check src/services/tts.js && node --check src/services/render.js && node --check src/services/pipeline.js && node --check src/scripts/daily.js",
     "daily": "node src/scripts/daily.js"
   },
   "dependencies": {
