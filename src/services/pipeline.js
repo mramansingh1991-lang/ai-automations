@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { env } from "../config/env.js";
-import { getIndiaPopularVideos, uploadYouTubeVideo } from "./youtube.js";
+import { getIndiaPopularVideos, getYouTubeAuthorizedChannel, uploadYouTubeVideo } from "./youtube.js";
 import { generateShortScripts } from "./ai.js";
 import { generateHindiNarration } from "./tts.js";
 import { renderHindiShort } from "./render.js";
@@ -40,6 +40,7 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
   if (!Number.isInteger(count) || count < 1 || count > 5) throw new Error("Daily pipeline count must be between 1 and 5");
   if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is required for Hindi narration");
   if (!env.YOUTUBE_REFRESH_TOKEN) throw new Error("YOUTUBE_REFRESH_TOKEN is required for YouTube draft uploads");
+  if (!env.YOUTUBE_CHANNEL_ID) throw new Error("YOUTUBE_CHANNEL_ID must match the channel ID shown by the OAuth callback");
   if (env.PUBLISHING_ENABLED) throw new Error("This private-draft pipeline refuses to run while public publishing is enabled");
 
   const root = path.resolve(process.env.MEDIA_TEMP_ROOT || path.join(os.tmpdir(), "ai-media-automation"));
@@ -50,6 +51,11 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
     jobDirectories: existing.filter((entry) => entry.isDirectory()).map((entry) => path.join(root, entry.name)),
     ttlHours: 24
   });
+
+  const connectedChannel = await getYouTubeAuthorizedChannel();
+  if (connectedChannel.id !== env.YOUTUBE_CHANNEL_ID) {
+    throw new Error("The connected YouTube channel does not match YOUTUBE_CHANNEL_ID; refusing to upload to the wrong channel");
+  }
 
   const popular = await getIndiaPopularVideos();
   const leads = popular
@@ -123,7 +129,8 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
     date: new Date().toISOString(),
     region: "IN",
     language: "hi",
-    channelId: "hindi-lab",
+    automationChannelId: "hindi-lab",
+    youtubeChannel: connectedChannel,
     requestedCount: count,
     uploadedPrivateCount: results.filter((item) => item.status === "uploaded_private").length,
     failedCount: results.filter((item) => item.status === "failed").length,
