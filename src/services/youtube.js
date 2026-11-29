@@ -37,8 +37,9 @@ export function youtubeOAuthConfigured() {
   return oauthConfigured();
 }
 
-export function youtubeAuthorizationUrl() {
+export function createYouTubeAuthorizationRequest() {
   if (!oauthConfigured()) throw new Error("YouTube OAuth client settings are incomplete");
+  const state = makeState();
   const url = new URL(GOOGLE_AUTH);
   url.search = new URLSearchParams({
     client_id: env.YOUTUBE_CLIENT_ID,
@@ -48,14 +49,16 @@ export function youtubeAuthorizationUrl() {
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
-    state: makeState()
+    state
   }).toString();
-  return url.toString();
+  return { url: url.toString(), state };
 }
 
-export async function exchangeYouTubeCode(code, state) {
+export async function exchangeYouTubeCode(code, state, cookieState) {
   if (!oauthConfigured()) throw new Error("YouTube OAuth client settings are incomplete");
-  if (!validState(state)) throw new Error("OAuth state is invalid or expired; restart the connection flow");
+  if (!validState(state) || typeof cookieState !== "string" || cookieState !== state) {
+    throw new Error("OAuth state validation failed; restart the connection flow");
+  }
   const response = await fetch(GOOGLE_TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
