@@ -1,4 +1,4 @@
-if (!value || /non.?commercial|\\bnc\\b|no.?derivatives|\\bnd\\b/.test(value)) return false;import path from "node:path";
+import path from "node:path";
 import { writeFile } from "node:fs/promises";
 
 const API_URL = "https://commons.wikimedia.org/w/api.php";
@@ -15,7 +15,7 @@ function plainText(value = "") {
 
 export function isReusableCommonsLicense(label) {
   const value = plainText(label).toLowerCase().replace(/\s+/g, " ").trim();
-  if (!value || /non.?commercial|\bnc\b|no.?derivatives|\bnd\b|share.?alike|\bsa\b/.test(value)) return false;
+  if (!value || /non.?commercial|\bnc\b|no.?derivatives|\bnd\b/.test(value)) return false;
   if (/\bcc0\b/.test(value) || /public domain/.test(value)) return true;
   return /^cc by(?:\s|$)/i.test(value);
 }
@@ -29,51 +29,68 @@ function safeMediaUrl(value) {
   } catch { return false; }
 }
 
+function searchVariants(query) {
+  const clean = query.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
+  const variants = [clean];
+  const terms = clean.split(/\s+/).filter((word) => word.length > 2);
+  if (terms.length > 2) variants.push(terms.slice(-2).join(" "));
+  if (/traffic|street|road|city/i.test(clean)) variants.push("urban traffic vehicles road");
+  if (/mumbai/i.test(clean)) variants.push("India city street vehicles");
+  return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 4);
+}
+
 async function searchScene(query, usedTitles) {
-  const params = new URLSearchParams({
-    action: "query",
-    generator: "search",
-    gsrsearch: `filetype:video ${query.slice(0, 100)}`,
-    gsrnamespace: "6",
-    gsrlimit: "50",
-    prop: "imageinfo",
-    iiprop: "url|mime|size|extmetadata",
-    iiurlwidth: "720",
-    format: "json",
-    formatversion: "2"
-  });
-  const response = await fetch(`${API_URL}?${params}`, {
-    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-    signal: AbortSignal.timeout(30000)
-  });
-  if (!response.ok) throw new Error(`Wikimedia Commons search failed (${response.status})`);
-  const data = await response.json();
-  const pages = Array.isArray(data.query?.pages) ? data.query.pages : [];
-  for (const page of pages) {
-    const info = page.imageinfo?.[0];
-    const metadata = info?.extmetadata || {};
-    const license = plainText(metadata.LicenseShortName?.value);
-    const duration = Number(info?.duration || 0);
-    if (!info || !String(info.mime || "").startsWith("video/") ||
-        !safeMediaUrl(info.url) || Number(info.size) > MAX_DOWNLOAD_BYTES ||
-        duration < 3 || usedTitles.has(page.title) ||
-        !isReusableCommonsLicense(license)) continue;
-    const licenseUrl = plainText(metadata.LicenseUrl?.value);
-    const pageUrl = info.descriptionurl;
-    if (!pageUrl || !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(pageUrl)) continue;
-    return {
-      title: plainText(page.title.replace(/^File:/, "")),
-      creator: plainText(metadata.Artist?.value || metadata.Credit?.value || ""),
-      license,
-      licenseUrl: /^https:\/\//i.test(licenseUrl) ? licenseUrl : "",
-      pageUrl,
-      url: info.url,
-      mime: info.mime,
-      duration,
-      size: Number(info.size) || 0
-    };
+  const failures = [];
+  for (const variant of searchVariants(query)) {
+    const params = new URLSearchParams({
+      action: "query",
+      generator: "search",
+      gsrsearch: `filetype:video ${variant.slice(0, 100)}`,
+      gsrnamespace: "6",
+      gsrlimit: "50",
+      prop: "imageinfo",
+      iiprop: "url|mime|size|extmetadata",
+      iiurlwidth: "720",
+      format: "json",
+      formatversion: "2"
+    });
+    const response = await fetch(`${API_URL}?${params}`, {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) {
+      failures.push(`${variant}: HTTP ${response.status}`);
+      continue;
+    }
+    const data = await response.json();
+    const pages = Array.isArray(data.query?.pages) ? data.query.pages : [];
+    for (const page of pages) {
+      const info = page.imageinfo?.[0];
+      const metadata = info?.extmetadata || {};
+      const license = plainText(metadata.LicenseShortName?.value);
+      const duration = Number(info?.duration || 0);
+      if (!info || !String(info.mime || "").startsWith("video/") ||
+          !safeMediaUrl(info.url) || Number(info.size) > MAX_DOWNLOAD_BYTES ||
+          duration < 3 || usedTitles.has(page.title) ||
+          !isReusableCommonsLicense(license)) continue;
+      const licenseUrl = plainText(metadata.LicenseUrl?.value);
+      const pageUrl = info.descriptionurl;
+      if (!pageUrl || !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(pageUrl)) continue;
+      return {
+        title: plainText(page.title.replace(/^File:/, "")),
+        creator: plainText(metadata.Artist?.value || metadata.Credit?.value || ""),
+        license,
+        licenseUrl: /^https:\/\//i.test(licenseUrl) ? licenseUrl : "",
+        pageUrl,
+        url: info.url,
+        mime: info.mime,
+        duration,
+        size: Number(info.size) || 0
+      };
+    }
+    failures.push(`${variant}: no qualifying files among ${pages.length} results`);
   }
-  throw new Error(`No suitable openly licensed moving footage found on Wikimedia Commons for: ${query}`);
+  throw new Error(`No suitable openly licensed moving footage found on Wikimedia Commons for: ${query}. Tried: ${failures.join("; ")}`);
 }
 
 async function downloadClip(asset, outputPath) {
