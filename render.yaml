@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ai-media-automation-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: PUBLISHING_ENABLED
+        value: "false"
