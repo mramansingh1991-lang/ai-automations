@@ -29,10 +29,10 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-private-drafts";
-          const oidcUrl = new URL(process.env.OIDC_REQUEST_URL);
+          const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
           oidcUrl.searchParams.set("audience", audience);
           const oidcResponse = await fetch(oidcUrl, {
-            headers: { Authorization: `Bearer ${process.env.OIDC_REQUEST_TOKEN}` }
+            headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` }
           });
           if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
           const { value: oidcToken } = await oidcResponse.json();
@@ -59,15 +59,14 @@ jobs:
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-private-drafts";
           const deadline = Date.now() + 230 * 60 * 1000;
-          const oidcUrl = new URL(process.env.OIDC_REQUEST_URL);
-          oidcUrl.searchParams.set("audience", audience);
-          const oidcResponse = await fetch(oidcUrl, {
-            headers: { Authorization: `Bearer ${process.env.OIDC_REQUEST_TOKEN}` }
-          });
-          if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
-          const { value: oidcToken } = await oidcResponse.json();
-
           while (Date.now() < deadline) {
+            const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            oidcUrl.searchParams.set("audience", audience);
+            const oidcResponse = await fetch(oidcUrl, {
+              headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` }
+            });
+            if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
+            const { value: oidcToken } = await oidcResponse.json();
             const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/${process.env.JOB_ID}/github-actions`, {
               headers: { Authorization: `Bearer ${oidcToken}` },
               signal: AbortSignal.timeout(30000)
