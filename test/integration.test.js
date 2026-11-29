@@ -26,7 +26,7 @@ test("status endpoint exposes capability flags but no credentials", async () => 
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.channelLanguage, "hi");
-    assert.equal(body.capabilities.videoRendering, false);
+    assert.equal(body.capabilities.videoRendering, true);
     assert.equal(body.capabilities.scheduledPublishing, false);
     assert.equal(JSON.stringify(body).includes("AIza"), false);
   });
