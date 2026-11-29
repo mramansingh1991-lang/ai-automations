@@ -1,17 +1,53 @@
 # AI Media Automation
 
-A safety-first foundation for operating two distinct AI-assisted media channels from a shared automation engine.
+A safety-first Hindi YouTube Shorts automation backend. It is being built in stages; it is not yet an unattended video publishing system.
 
-## Current status
+## Current implementation
 
-- Node.js API scaffold and health endpoint
-- Separate Hindi and English channel configuration
-- Environment validation and secure secret placeholders
-- Publishing disabled by default
-- Human approval required for every channel
-- No YouTube account is connected and no video has been published
+- Express API with health and channel configuration endpoints
+- One Hindi channel for India (publishing remains disabled)
+- Gemini script-generation adapter with Groq fallback
+- YouTube Data API India most-popular video discovery
+- YouTube OAuth authorization and callback with signed, time-limited state
+- Protected trend and script endpoints using `x-automation-token`
+- Rights-evidence screening and temporary media retention helpers
+- GitHub Actions syntax checks and tests
 
-## Run locally
+## Current limitations
+
+- Trend discovery currently reads YouTube's India `mostPopular` chart; it is a discovery signal, not a complete measure of all current trends.
+- Script generation is implemented but requires valid provider credentials and an API token.
+- No voice generation, visual asset generation, FFmpeg rendering, persistent job queue, daily scheduler, upload worker, upload retry orchestration, or analytics feedback loop is implemented yet.
+- OAuth verifies the connected channel. The callback returns a refresh token once when Google issues one; copy it directly into Render's `YOUTUBE_REFRESH_TOKEN` setting. Never paste it into chat or commit it.
+- Publishing is deliberately disabled. Do not enable it until the complete render, review, rights, upload, and post-upload verification flow has been tested.
+
+## Render environment variables
+
+Required for provider integrations:
+- `GEMINI_API_KEY`
+- `GROQ_API_KEY`
+- `YOUTUBE_API_KEY`
+- `YOUTUBE_CLIENT_ID`
+- `YOUTUBE_CLIENT_SECRET`
+- `YOUTUBE_REDIRECT_URI=https://ai-media-automation-api.onrender.com/auth/youtube/callback`
+- `AUTOMATION_API_TOKEN` (generate a long random secret; never share it)
+
+After YouTube OAuth, add `YOUTUBE_REFRESH_TOKEN` directly in Render. The OAuth redirect URI configured in Google Cloud must exactly match the Render value above.
+
+## API
+
+- `GET /health` — liveness
+- `GET /api/status` — configured-provider flags and capability status; does not return secret values
+- `GET /api/channels` — active channel configuration
+- `GET /auth/youtube` — begin Google OAuth
+- `GET /auth/youtube/callback` — OAuth callback
+- `GET /api/trends/india` — protected India popularity feed
+- `POST /api/scripts/generate` — protected Hindi script generation; JSON body: `{"topics":["topic 1","topic 2","topic 3"],"count":5}`
+- `POST /api/rights/check` — evidence screening
+
+Protected API requests must include `x-automation-token: <AUTOMATION_API_TOKEN>`.
+
+## Local development
 
 Requires Node.js 22 or newer.
 
@@ -21,30 +57,10 @@ cp .env.example .env
 npm run check
 npm test
 npm start
-```
+``
 
-Health check: `GET /health`
+## Hosting
 
-Channel configuration: `GET /api/channels`
+The current Render Free web service is suitable for API preview and manual tests only. It sleeps after inactivity and is not a reliable always-on media worker. A separate always-on worker or scheduled compute, durable queue/storage, and media-generation provider must be selected before daily automated production.
 
-## Planned architecture
-
-1. Trend discovery and source tracking
-2. Niche scoring and channel-specific content planning
-3. Script generation with factuality and originality checks
-4. Voice generation, captions, thumbnail and FFmpeg rendering
-5. Human review and approval gate
-6. Official YouTube OAuth upload and post-publish verification
-7. Analytics ingestion and experiment feedback
-
-## Safety and publishing
-
-Publishing is deliberately disabled. Do not enable it until official OAuth is configured, the target channel is verified, the rendered asset and metadata pass quality checks, and the owner explicitly approves the exact upload. Never commit API keys, OAuth secrets, refresh tokens, passwords or recovery codes.
-
-## Render deployment preview
-
-This repository includes a Render Blueprint for a low-cost API preview. It keeps publishing disabled and does not provision AI workers, databases, media storage, or YouTube credentials. Free web services can spin down after inactivity, so this is not the always-on production automation stack.
-
-Deploy from the Render dashboard by creating a new Blueprint and selecting this repository, or use the [Render Blueprint deploy flow](https://render.com/deploy?repo=https://github.com/mramansingh1991-lang/ai-automations). Review the resources and approve deployment in your own Render account. After deployment, verify `GET /health` on the generated service URL.
-
-Do not add provider keys until the corresponding integration is implemented and reviewed. Publishing remains disabled.
+Never commit API keys, OAuth client secrets, refresh tokens, automation tokens, passwords, or recovery codes.
