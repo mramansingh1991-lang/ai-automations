@@ -15,7 +15,7 @@ const schema = z.object({
   YOUTUBE_REFRESH_TOKEN: z.string().optional(),
   YOUTUBE_CHANNEL_ID: z.string().optional(),
   GEMINI_MODEL: z.string().default("gemini-3.8-flash"),
-  GEMINI_TTS_MODEL: z.string().default("gemini-2.5-flash-preview-tts"),
+  GEMINI_TTS_MODEL: z.string().default("gemini-3.8-flash-tts"),
   GEMINI_TTS_VOICE: z.string().default("Kore"),
   GROQ_MODEL: z.string().default("openai/gpt-oss-120b"),
   AUTOMATION_API_TOKEN: z.string().optional(),
