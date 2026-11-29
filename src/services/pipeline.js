@@ -25,6 +25,12 @@ function validateScript(script, index) {
   if (!Array.isArray(script.sourceUrls) || script.sourceUrls.length === 0) {
     throw new Error(`Script ${index + 1} has no source URLs for review`);
   }
+  if (script.sourceUrls.some((source) => {
+    if (typeof source !== "string") return true;
+    try { return new URL(source).protocol !== "https:"; } catch { return true; }
+  })) {
+    throw new Error(`Script ${index + 1} contains an invalid source URL`);
+  }
   return script;
 }
 
@@ -93,7 +99,7 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
         workspace: jobDirectory,
         title: script.title,
         hook: script.hook,
-        caption: Array.isArray(script.visualPlan) ? script.visualPlan.join(" • ") : (script.visualPlan || script.description || "मूल हिंदी जानकारी")
+        caption: Array.isArray(script.visualPlan) ? script.visualPlan.filter((item) => typeof item === "string").join(" • ") : (typeof script.visualPlan === "string" ? script.visualPlan : (script.description || "मूल हिंदी जानकारी"))
       });
       const uploaded = await uploadYouTubeVideo({
         filePath: videoPath,
