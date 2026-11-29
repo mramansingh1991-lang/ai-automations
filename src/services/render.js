@@ -67,7 +67,7 @@ export async function renderHindiShort({ audioPath, outputPath, workspace, title
 
   const filters = [];
   const concatInputs = [];
-  clips.forEach((clip, index) => {
+  for (const [index, clip] of clips.entries()) {
     const label = `scene${index}`;
     const captionFile = path.join(workspace, `scene-${index + 1}-caption.txt`);
     const caption = wrapText(clip.caption || "", 22, 2);
@@ -79,7 +79,7 @@ export async function renderHindiShort({ audioPath, outputPath, workspace, title
       filters.push(`[${label}]drawtext=fontfile='${filterPath(FONT_PATH)}':textfile='${textPath}':expansion=none:fontcolor=white:fontsize=46:line_spacing=8:box=1:boxcolor=black@0.48:boxborderw=22:x=(w-text_w)/2:y=h-360[cap${index}]`);
       concatInputs.push(`[cap${index}]`);
     } else concatInputs.push(`[${label}]`);
-  });
+  }
   filters.push(`${concatInputs.join("")}concat=n=5:v=1:a=0[base]`);
   filters.push(`[base]drawtext=fontfile='${filterPath(FONT_PATH)}':textfile='${filterPath(titleFile)}':expansion=none:fontcolor=white:fontsize=56:line_spacing=8:box=1:boxcolor=black@0.42:boxborderw=24:x=(w-text_w)/2:y=150:enable='between(t,0,2.8)'[titled]`);
   filters.push(`[titled]drawtext=fontfile='${filterPath(FONT_PATH)}':textfile='${filterPath(hookFile)}':expansion=none:fontcolor=0xFDE68A:fontsize=42:line_spacing=8:box=1:boxcolor=black@0.38:boxborderw=20:x=(w-text_w)/2:y=310:enable='between(t,0,2.8)'[vout]`);
