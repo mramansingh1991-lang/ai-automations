@@ -1,0 +1,123 @@
+import path from "node:path";
+import { writeFile } from "node:fs/promises";
+
+const API_URL = "https://commons.wikimedia.org/w/api.php";
+const MAX_CLIPS = 5;
+const MAX_DOWNLOAD_BYTES = 80 * 1024 * 1024;
+const USER_AGENT = "AIMediaAutomation/1.0 (automated video production; Wikimedia Commons API client)";
+
+function plainText(value = "") {
+  return String(value).replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Number(code)))
+    .replace(/\s+/g, " ").trim();
+}
+
+export function isReusableCommonsLicense(label) {
+  const value = plainText(label).toLowerCase().replace(/\s+/g, " ").trim();
+  if (!value || /non.?commercial|\bnc\b|no.?derivatives|\bnd\b|share.?alike|\bsa\b/.test(value)) return false;
+  if (/\bcc0\b/.test(value) || /public domain/.test(value)) return true;
+  return /^cc by(?:\s|$)/i.test(value);
+}
+
+function safeMediaUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      (url.hostname === "upload.wikimedia.org" || url.hostname.endsWith(".wikimedia.org") ||
+       url.hostname === "upload.wikimediausercontent.org" || url.hostname.endsWith(".wikimediausercontent.org"));
+  } catch { return false; }
+}
+
+async function searchScene(query, usedTitles) {
+  const params = new URLSearchParams({
+    action: "query",
+    generator: "search",
+    gsrsearch: `filetype:video ${query.slice(0, 100)}`,
+    gsrnamespace: "6",
+    gsrlimit: "12",
+    prop: "imageinfo",
+    iiprop: "url|mime|size|extmetadata",
+    iiurlwidth: "720",
+    format: "json",
+    formatversion: "2"
+  });
+  const response = await fetch(`${API_URL}?${params}`, {
+    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(30000)
+  });
+  if (!response.ok) throw new Error(`Wikimedia Commons search failed (${response.status})`);
+  const data = await response.json();
+  const pages = Array.isArray(data.query?.pages) ? data.query.pages : [];
+  for (const page of pages) {
+    const info = page.imageinfo?.[0];
+    const metadata = info?.extmetadata || {};
+    const license = plainText(metadata.LicenseShortName?.value);
+    const duration = Number(info?.duration || 0);
+    if (!info || !String(info.mime || "").startsWith("video/") ||
+        !safeMediaUrl(info.url) || Number(info.size) > MAX_DOWNLOAD_BYTES ||
+        duration < 3 || usedTitles.has(page.title) ||
+        !isReusableCommonsLicense(license)) continue;
+    const licenseUrl = plainText(metadata.LicenseUrl?.value);
+    const pageUrl = info.descriptionurl;
+    if (!pageUrl || !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(pageUrl)) continue;
+    return {
+      title: plainText(page.title.replace(/^File:/, "")),
+      creator: plainText(metadata.Artist?.value || metadata.Credit?.value || ""),
+      license,
+      licenseUrl: /^https:\/\//i.test(licenseUrl) ? licenseUrl : "",
+      pageUrl,
+      url: info.url,
+      mime: info.mime,
+      duration,
+      size: Number(info.size) || 0
+    };
+  }
+  throw new Error(`No suitable openly licensed moving footage found on Wikimedia Commons for: ${query}`);
+}
+
+async function downloadClip(asset, outputPath) {
+  const response = await fetch(asset.url, {
+    headers: { "User-Agent": USER_AGENT },
+    signal: AbortSignal.timeout(90000)
+  });
+  if (!response.ok) throw new Error(`Wikimedia Commons video download failed (${response.status})`);
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons video exceeds the 80 MB safety limit");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length < 10000 || bytes.length > MAX_DOWNLOAD_BYTES) {
+    throw new Error("Commons returned an empty or oversized video file");
+  }
+  await writeFile(outputPath, bytes, { flag: "wx" });
+  return {
+    path: outputPath,
+    title: asset.title,
+    creator: asset.creator,
+    pageUrl: asset.pageUrl,
+    source: "Wikimedia Commons",
+    license: asset.license,
+    licenseUrl: asset.licenseUrl,
+    duration: asset.duration
+  };
+}
+
+export async function fetchCommonsSceneClips(visualPlan, workspace) {
+  if (!Array.isArray(visualPlan) || visualPlan.length !== MAX_CLIPS) {
+    throw new Error(`Exactly ${MAX_CLIPS} scene searches are required for a footage-based Short`);
+  }
+  const usedTitles = new Set();
+  const clips = [];
+  for (let index = 0; index < visualPlan.length; index += 1) {
+    const scene = visualPlan[index];
+    if (!scene || typeof scene.query !== "string" || scene.query.trim().length < 3) {
+      throw new Error(`Visual scene ${index + 1} has no usable footage search query`);
+    }
+    const asset = await searchScene(scene.query.trim(), usedTitles);
+    usedTitles.add(`File:${asset.title}`);
+    const extension = asset.mime === "video/mp4" ? "mp4" : asset.mime === "video/ogg" ? "ogv" : "webm";
+    const outputPath = path.join(workspace, `scene-${index + 1}.${extension}`);
+    const clip = await downloadClip(asset, outputPath);
+    clips.push({ ...clip, caption: typeof scene.caption === "string" ? scene.caption : "" });
+  }
+  return clips;
+}
