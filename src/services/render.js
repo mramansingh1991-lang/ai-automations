@@ -100,8 +100,8 @@ export async function renderHindiShort({ audioPath, outputPath, workspace, title
   return {
     outputPath, bytes: result.length, durationSeconds: Math.round(duration),
     width: 1080, height: 1920, format: "mp4",
-    visualSource: "Coverr_real_stock_video",
+    visualSource: "Wikimedia_Commons_real_video",
     sceneCount: clips.length,
-    footageCredits: clips.map(({ title: clipTitle, creator, pageUrl }) => ({ title: clipTitle, creator, pageUrl }))
+    footageCredits: clips.map(({ title: clipTitle, creator, pageUrl, source, license, licenseUrl }) => ({ title: clipTitle, creator, pageUrl, source, license, licenseUrl }))
   };
 }
