@@ -1,4 +1,4 @@
-import path from "node:path";
+if (!value || /non.?commercial|\\bnc\\b|no.?derivatives|\\bnd\\b/.test(value)) return false;import path from "node:path";
 import { writeFile } from "node:fs/promises";
 
 const API_URL = "https://commons.wikimedia.org/w/api.php";
@@ -35,7 +35,7 @@ async function searchScene(query, usedTitles) {
     generator: "search",
     gsrsearch: `filetype:video ${query.slice(0, 100)}`,
     gsrnamespace: "6",
-    gsrlimit: "12",
+    gsrlimit: "50",
     prop: "imageinfo",
     iiprop: "url|mime|size|extmetadata",
     iiurlwidth: "720",
