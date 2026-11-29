@@ -83,7 +83,7 @@ export async function generateHindiNarration(text, { outputPath, voice = env.GEM
     throw new Error("Gemini TTS returned inconsistent audio formats");
   }
   const rawAudio = Buffer.concat(audioParts.map((part) => part.data));
-  const sampleRate = Number(mimeType.match(/rate=(\\d+)/)?.[1] || DEFAULT_SAMPLE_RATE);
+  const sampleRate = Number(mimeType.match(/rate=(\d+)/)?.[1] || DEFAULT_SAMPLE_RATE);
   const audio = mimeType.includes("wav") || rawAudio.subarray(0, 4).toString() === "RIFF"
     ? rawAudio
     : pcmToWav(rawAudio, sampleRate);
