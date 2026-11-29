@@ -76,9 +76,7 @@ export async function renderHindiShort({ audioPath, outputPath, workspace, title
       // A short, restrained lower-third caption appears only during its own scene.
       await writeFile(captionFile, caption, { flag: "wx" });
       const textPath = filterPath(captionFile);
-      const start = (index * sceneDuration).toFixed(3);
-      const end = ((index + 1) * sceneDuration).toFixed(3);
-      filters.push(`[${label}]drawtext=fontfile='${filterPath(FONT_PATH)}':textfile='${textPath}':expansion=none:fontcolor=white:fontsize=46:line_spacing=8:box=1:boxcolor=black@0.48:boxborderw=22:x=(w-text_w)/2:y=h-360:enable='between(t,${start},${end})'[cap${index}]`);
+      filters.push(`[${label}]drawtext=fontfile='${filterPath(FONT_PATH)}':textfile='${textPath}':expansion=none:fontcolor=white:fontsize=46:line_spacing=8:box=1:boxcolor=black@0.48:boxborderw=22:x=(w-text_w)/2:y=h-360[cap${index}]`);
       concatInputs.push(`[cap${index}]`);
     } else concatInputs.push(`[${label}]`);
   });
