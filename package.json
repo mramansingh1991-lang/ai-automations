@@ -1,15 +1,15 @@
 {
   "name": "ai-media-automation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "A safety-first multi-channel AI media automation platform.",
+  "description": "A safety-first Hindi AI media automation platform.",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/config/channels.js && node --check src/policy/rights.js"
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/config/channels.js && node --check src/services/ai.js && node --check src/services/youtube.js && node --check src/policy/rights.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
