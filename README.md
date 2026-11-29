@@ -38,6 +38,7 @@ Open the repository's **Settings → Secrets and variables → Actions → New r
 - `YOUTUBE_CLIENT_SECRET`
 - `YOUTUBE_REDIRECT_URI` — exactly `https://ai-media-automation-api.onrender.com/auth/youtube/callback`
 - `YOUTUBE_REFRESH_TOKEN`
+- `YOUTUBE_CHANNEL_ID` — the exact channel ID returned by the OAuth callback; the workflow checks it before uploading to prevent the wrong-channel upload
 
 The daily workflow uses the Gemini key for script generation and TTS; Groq is a fallback for scripts only. YouTube OAuth must include the `youtube.upload` and `youtube.readonly` scopes.
 
