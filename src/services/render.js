@@ -19,9 +19,26 @@ function runFfmpeg(args) {
   });
 }
 
-function safeText(value, maxLength) {
+function wrapText(value, maxLength, maxLines) {
   if (typeof value !== "string") return "";
-  return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLength);
+  const cleaned = value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+  const words = cleaned.split(" ");
+  const segmenter = new Intl.Segmenter("hi", { granularity: "grapheme" });
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const candidate = line ? line + " " + word : word;
+    const length = [...segmenter.segment(candidate)].length;
+    if (length > maxLength && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = candidate;
+    }
+    if (lines.length >= maxLines) break;
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  return lines.join("\\n");
 }
 
 function escapeFilterPath(value) {
