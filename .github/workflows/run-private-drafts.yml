@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type RUN to create five private YouTube drafts"
+        description: "Type RUN to start private-draft generation"
         required: true
         type: string
+      count:
+        description: "Number of private drafts to create (1–5)"
+        required: true
+        default: 1
+        type: number
 
 permissions:
   contents: read
@@ -26,6 +31,7 @@ jobs:
         id: start
         env:
           API_BASE_URL: https://ai-media-automation-api.onrender.com
+          VIDEO_COUNT: ${{ inputs.count }}
         run: |
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-private-drafts";
@@ -37,10 +43,12 @@ jobs:
           if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
           const { value: oidcToken } = await oidcResponse.json();
 
-          const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/github-actions`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
-            body: "{}",
+          const count = Number(process.env.VIDEO_COUNT);
+            if (!Number.isInteger(count) || count < 1 || count > 5) throw new Error("Video count must be an integer from 1 to 5");
+            const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/github-actions`, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ count }),
             signal: AbortSignal.timeout(90000)
           });
           const body = await response.text();
