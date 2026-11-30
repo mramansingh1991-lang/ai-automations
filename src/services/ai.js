@@ -37,6 +37,27 @@ async function groq(prompt) {
   return data.choices?.[0]?.message?.content || "";
 }
 
+// Some model responses omit factChecks despite the requested schema. Repair that
+// omission with review questions derived from the actual script, never invented facts.
+function ensureFactChecks(script) {
+  if (Array.isArray(script.factChecks) && script.factChecks.some((item) => typeof item === "string" && item.trim())) {
+    script.factChecks = script.factChecks.filter((item) => typeof item === "string" && item.trim()).slice(0, 6);
+    return script;
+  }
+
+  const claims = String(script.scriptHindi || "")
+    .split(/[।!?\n]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 18)
+    .slice(0, 3);
+
+  const reviewTargets = claims.length ? claims : [String(script.title || script.hook || "स्क्रिप्ट का मुख्य दावा").trim()];
+  script.factChecks = reviewTargets.map((claim) =>
+    `इस दावे की पुष्टि करें: "${claim}". उपलब्ध sourceUrls में मूल/प्राथमिक स्रोत खोजें; तारीख, आँकड़े, नाम और संदर्भ मिलाएँ। पुष्टि न हो तो दावा हटाएँ या स्पष्ट रूप से अनिश्चित बताएँ।`
+  );
+  return script;
+}
+
 export async function generateShortScripts(topics, count = 5) {
   if (!Array.isArray(topics) || topics.length < 1 || topics.length > 3) {
     throw new Error("Provide between 1 and 3 researched topics");
@@ -47,19 +68,21 @@ export async function generateShortScripts(topics, count = 5) {
     "Treat topic names as leads, not proof. Never invent breaking-news details, statistics, quotes, allegations or causal claims. If a fact is uncertain, omit it or clearly qualify it.",
     "STYLE: Write like a smart, relatable Indian creator speaking naturally to one person. Use everyday spoken Hindi, varied sentence lengths, contractions and natural transitions. No formal essay language, robotic intros, fake excitement, repeated 'दोस्तों', 'क्या आप जानते हैं' clichés, or unnatural translations. The narration should sound conversational and specific, not like an AI summary.",
     "STORY: Open with a concrete curiosity gap or surprising detail. Explain one clear idea with a beginning, development and satisfying payoff. Avoid listicle filler. Keep the spoken script roughly 25-45 seconds.",
-    "Each item must contain: title, hook, scriptHindi, visualPlan, narrationSeconds (20-55), description, hashtags, factChecks (array), sourceUrls (array).",
+    "Each item MUST contain: title, hook, scriptHindi, visualPlan, narrationSeconds (20-55), description, hashtags, factChecks, sourceUrls.",
+    "FACT-CHECK REQUIREMENT: factChecks MUST be a non-empty array of 2-4 specific, actionable questions/checks tied to factual claims actually made in scriptHindi. Check names, dates, figures, status and context against reliable primary sources. Never leave factChecks out and never use an empty array. sourceUrls MUST contain 1-3 real HTTPS URLs that support the script; do not fabricate URLs. If a claim cannot be sourced, remove it from the script instead of inventing a source.",
     "visualPlan MUST be exactly 5 objects. Each object has: query (short, specific ENGLISH stock-footage search phrase describing a real moving scene; not abstract concepts or text), caption (short natural Hindi overlay, 2-6 words). Make the five scenes visually distinct and follow the narration in order. Prefer real-world footage: people doing things, places, machines, city life, nature, close-ups. Do not request charts, logos, text, screenshots or AI-generated imagery.",
     "Use authentic, human storytelling. No copied source-video scripts, no claims that the narrator personally witnessed something. Output valid JSON only.",
-    "Return JSON in this shape: {\"scripts\":[...]}.",
+    "Return JSON in this shape: {\"scripts\":[...]}",
     "Topics: " + JSON.stringify(topics)
   ].join("\n");
   const errors = [];
   for (const [provider, fn] of [["gemini", gemini], ["groq", groq]]) {
     try {
       const raw = await fn(prompt);
-      const parsed = JSON.parse(raw.replace(/^\uFEFF/, "").trim());
+      const parsed = JSON.parse(raw.replace(/^\\uFEFF/, "").trim());
       if (!Array.isArray(parsed.scripts) || parsed.scripts.length !== count) throw new Error("Provider returned an unexpected script count");
-      return { provider, scripts: parsed.scripts };
+      const scripts = parsed.scripts.map((script) => ensureFactChecks(script || {}));
+      return { provider, scripts };
     } catch (error) {
       errors.push({ provider, message: error.message });
     }
