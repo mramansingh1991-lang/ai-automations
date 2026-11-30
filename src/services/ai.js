@@ -79,7 +79,7 @@ export async function generateShortScripts(topics, count = 5) {
   for (const [provider, fn] of [["gemini", gemini], ["groq", groq]]) {
     try {
       const raw = await fn(prompt);
-      const parsed = JSON.parse(raw.replace(/^\\uFEFF/, "").trim());
+      const parsed = JSON.parse(raw.replace(/^\uFEFF/, "").trim());
       if (!Array.isArray(parsed.scripts) || parsed.scripts.length !== count) throw new Error("Provider returned an unexpected script count");
       const scripts = parsed.scripts.map((script) => ensureFactChecks(script || {}));
       return { provider, scripts };
