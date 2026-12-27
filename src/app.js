@@ -179,7 +179,7 @@ async function startDailyJob(req, res, privacyStatus = "private") {
   const job = { jobId, status: "queued", createdAt: new Date().toISOString(), requestedCount: count };
   dailyJobs.set(jobId, job);
   activeDailyJobId = jobId;
-  res.status(202).json({ ...job, statusUrl: "/api/jobs/daily-private-drafts/" + jobId });
+  res.status(202).json({ ...job, statusUrl: `/api/jobs/daily-${privacyStatus === "public" ? "public-shorts" : "private-drafts"}/${jobId}` });
   setImmediate(async () => {
     job.status = "running";
     job.startedAt = new Date().toISOString();
