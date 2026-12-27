@@ -54,8 +54,9 @@ app.get("/api/status", (_req, res) => {
       trendDiscovery: Boolean(env.YOUTUBE_API_KEY),
       scriptGeneration: Boolean(env.GEMINI_API_KEY || env.GROQ_API_KEY),
       videoRendering: true,
-      privateDraftPipeline: Boolean(env.GEMINI_API_KEY && env.YOUTUBE_API_KEY && env.YOUTUBE_REFRESH_TOKEN && env.YOUTUBE_CHANNEL_ID && youtubeOAuthConfigured()),
-      scheduledPublishing: false
+      privateDraftPipeline: Boolean(env.GEMINI_API_KEY && env.YOUTUBE_API_KEY && env.YOUTUBE_REFRESH_TOKEN && env.YOUTUBE_CHANNEL_ID && youtubeOAuthConfigured() && !env.PUBLISHING_ENABLED),
+      publicShortsPipeline: Boolean(env.GEMINI_API_KEY && env.YOUTUBE_API_KEY && env.YOUTUBE_REFRESH_TOKEN && env.YOUTUBE_CHANNEL_ID && youtubeOAuthConfigured() && env.PUBLISHING_ENABLED),
+      scheduledPublishing: Boolean(env.PUBLISHING_ENABLED)
     },
     publishingEnabled: env.PUBLISHING_ENABLED
   });
