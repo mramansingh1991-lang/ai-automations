@@ -1,6 +1,10 @@
 name: Run Private Drafts
 
 on:
+  schedule:
+    # 19:30 IST and 21:30 IST daily (IST = UTC+5:30)
+    - cron: "0 14 * * *"
+    - cron: "0 16 * * *"
   workflow_dispatch:
     inputs:
       confirm:
@@ -23,7 +27,7 @@ concurrency:
 
 jobs:
   create-private-drafts:
-    if: ${{ inputs.confirm == 'RUN' }}
+    if: ${{ github.event_name == 'schedule' || inputs.confirm == 'RUN' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -31,7 +35,7 @@ jobs:
         id: start
         env:
           API_BASE_URL: https://ai-media-automation-api.onrender.com
-          VIDEO_COUNT: ${{ inputs.count }}
+          VIDEO_COUNT: ${{ inputs.count || 5 }}
         run: |
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-private-drafts";

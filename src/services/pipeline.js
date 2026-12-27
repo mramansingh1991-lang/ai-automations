@@ -33,7 +33,7 @@ function hashtags(script) {
     : [];
 }
 
-export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
+export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] } = {}) {
   if (!Number.isInteger(count) || count < 1 || count > 5) throw new Error("Daily pipeline count must be between 1 and 5");
   if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is required for Hindi narration");
   if (!env.YOUTUBE_REFRESH_TOKEN || !env.YOUTUBE_CHANNEL_ID) throw new Error("YouTube private-draft credentials are incomplete");
@@ -51,7 +51,7 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
   const leads = popular.filter((video) => video.title && video.url).sort((a, b) => b.views - a.views).slice(0, 3)
     .map((video) => ({ topicLead: video.title, sourceVideoUrl: video.url, channel: video.channelTitle, views: video.views }));
   if (!leads.length) throw new Error("No India YouTube popularity leads were returned");
-  const generated = await generateShortScripts(leads, count);
+  const generated = await generateShortScripts(leads, count, categories);
   if (!Array.isArray(generated.scripts) || generated.scripts.length !== count) throw new Error("AI provider did not return the requested number of scripts");
 
   const results = [];
@@ -83,7 +83,9 @@ export async function runDailyPrivateDraftPipeline({ count = 5 } = {}) {
           hashtags(script).map((tag) => "#" + tag).join(" ")
         ].filter(Boolean).join("\n"),
         tags: hashtags(script),
-        privacyStatus: "private"
+        privacyStatus: "private",
+        madeForKids: categories[index] === "kids",
+        syntheticMedia: true
       });
       await deleteUploadedJobWorkspace({ tempRoot: root, jobDirectory });
       results.push({ index: index + 1, status: "uploaded_private", videoId: uploaded.videoId, url: uploaded.url, durationSeconds: rendered.durationSeconds, bytes: rendered.bytes, sceneCount: rendered.sceneCount, footageSource: "Wikimedia Commons", aiProvider: generated.provider });

@@ -139,7 +139,9 @@ export async function uploadYouTubeVideo({
   description = "",
   tags = [],
   privacyStatus = "private",
-  publishAt = null
+  publishAt = null,
+  madeForKids = false,
+  syntheticMedia = false
 }) {
   const { stat, readFile } = await import("node:fs/promises");
   if (!filePath || typeof title !== "string" || !title.trim()) {
@@ -177,7 +179,8 @@ export async function uploadYouTubeVideo({
     status: {
       privacyStatus,
       ...(publishAt ? { publishAt: new Date(publishAt).toISOString() } : {}),
-      selfDeclaredMadeForKids: false
+      selfDeclaredMadeForKids: madeForKids === true,
+      ...(syntheticMedia ? { containsSyntheticMedia: true } : {})
     }
   };
   const init = await fetch(`${YOUTUBE_UPLOAD_API}/videos?uploadType=resumable&part=snippet,status`, {

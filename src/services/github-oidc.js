@@ -24,7 +24,7 @@ function validateClaims(claims) {
   if (Number.isFinite(claims.nbf) && claims.nbf > now + 30) throw new Error("Token is not active yet");
   if (claims.repository !== EXPECTED_REPOSITORY) throw new Error("Unexpected repository");
   if (claims.ref !== EXPECTED_REF) throw new Error("Unexpected branch");
-  if (claims.event_name !== "workflow_dispatch") throw new Error("Only manual workflow runs are accepted");
+  if (!["workflow_dispatch", "schedule"].includes(claims.event_name)) throw new Error("Only manual or scheduled workflow runs are accepted");
   if (claims.workflow_ref !== EXPECTED_WORKFLOW) throw new Error("Unexpected workflow identity");
   if (String(claims.repository_owner_id) !== EXPECTED_OWNER_ID) throw new Error("Unexpected repository owner ID");
   if (String(claims.repository_id) !== EXPECTED_REPOSITORY_ID) throw new Error("Unexpected repository ID");

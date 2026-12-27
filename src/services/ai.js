@@ -58,7 +58,9 @@ function ensureFactChecks(script) {
   return script;
 }
 
-export async function generateShortScripts(topics, count = 5) {
+export const CATEGORY_PLAN = Object.freeze(["romantic", "information", "ai", "kids", "random"]);
+
+export async function generateShortScripts(topics, count = 5, categories = []) {
   if (!Array.isArray(topics) || topics.length < 1 || topics.length > 3) {
     throw new Error("Provide between 1 and 3 researched topics");
   }
@@ -73,6 +75,7 @@ export async function generateShortScripts(topics, count = 5) {
     "visualPlan MUST be exactly 5 objects. Each object has: query (short, specific ENGLISH stock-footage search phrase describing a real moving scene; not abstract concepts or text), caption (short natural Hindi overlay, 2-6 words). Make the five scenes visually distinct and follow the narration in order. Prefer real-world footage: people doing things, places, machines, city life, nature, close-ups. Do not request charts, logos, text, screenshots or AI-generated imagery.",
     "Use authentic, human storytelling. No copied source-video scripts, no claims that the narrator personally witnessed something. Output valid JSON only.",
     "Return JSON in this shape: {\"scripts\":[...]}",
+    categories.length ? "Category for each script, in order: " + JSON.stringify(categories) + ". Keep each script strictly in its category; for kids, use child-safe, non-scary, non-commercial content and no real children." : "",
     "Topics: " + JSON.stringify(topics)
   ].join("\n");
   const errors = [];
