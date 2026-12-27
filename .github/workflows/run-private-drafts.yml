@@ -1,10 +1,7 @@
 name: Publish Original Hindi Shorts
 
 on:
-  schedule:
-    # 19:30 IST and 21:30 IST daily (IST = UTC+5:30)
-    - cron: "0 14 * * *"
-    - cron: "0 16 * * *"
+  # Automatic schedules are paused until the compromised YouTube OAuth token is rotated.
   workflow_dispatch:
     inputs:
       confirm:
