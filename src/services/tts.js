@@ -35,6 +35,43 @@ function extractAudioParts(response) {
   }));
 }
 
+async function generateCloudHindiNarration(text, outputPath) {
+  const apiKey = env.GOOGLE_CLOUD_TTS_API_KEY || env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("No Google API key is configured for Cloud TTS fallback");
+
+  const response = await fetch(
+    `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        input: { text: text.trim() },
+        voice: { languageCode: "hi-IN", name: "hi-IN-Neural2-A" },
+        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000, speakingRate: 1.0 }
+      }),
+      signal: AbortSignal.timeout(90000)
+    }
+  );
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.audioContent) {
+    throw new Error(payload.error?.message || `Google Cloud TTS fallback failed (${response.status}); enable the Cloud Text-to-Speech API and billing, or configure GOOGLE_CLOUD_TTS_API_KEY`);
+  }
+
+  const audio = Buffer.from(payload.audioContent, "base64");
+  if (audio.length < 2048 || audio.subarray(0, 4).toString() !== "RIFF") {
+    throw new Error("Google Cloud TTS returned invalid LINEAR16/WAV audio");
+  }
+  await writeFile(outputPath, audio, { flag: "wx" });
+  return {
+    outputPath,
+    mimeType: "audio/wav",
+    bytes: audio.length,
+    sampleRate: 24000,
+    voice: "hi-IN-Neural2-A",
+    provider: "google-cloud-tts"
+  };
+}
+
 /**
  * Generate Hindi narration with Gemini TTS and save it into a job's temporary
  * workspace. The caller is responsible for deleting the workspace according
@@ -69,6 +106,13 @@ export async function generateHindiNarration(text, { outputPath, voice = env.GEM
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = payload.error?.message || `Gemini TTS failed (${response.status})`;
+    if (response.status === 429 || /quota exceeded|resource exhausted/i.test(message)) {
+      try {
+        return await generateCloudHindiNarration(text, outputPath);
+      } catch (fallbackError) {
+        throw new Error(`Gemini TTS quota exhausted. Cloud TTS fallback: ${String(fallbackError?.message || fallbackError)}`);
+      }
+    }
     throw new Error(message);
   }
 
