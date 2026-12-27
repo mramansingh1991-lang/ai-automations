@@ -30,46 +30,88 @@ function safeMediaUrl(value) {
 }
 
 function searchVariants(query) {
-  const clean = query.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
+  const clean = query.replace(/[()"]/g, " ").replace(/\\s+/g, " ").trim();
   const lower = clean.toLowerCase();
   const variants = [clean];
-  const terms = clean.split(/\s+/).filter((word) => word.length > 2);
-  if (terms.length > 2) variants.push(terms.slice(-2).join(" "));
 
-  // Search broad, relevant B-roll terms when an exact scene has no Commons video.
-  if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
-    variants.push("sunset time lapse", "city skyline time lapse", "clouds at sunset");
-  }
-  if (/game|gaming|controller|console|playstation/i.test(lower)) {
-    variants.push("people playing video games", "person using computer", "hands typing on keyboard");
-  }
+  // One scene-specific fallback, then broad B-roll categories.
   if (/airplane|aircraft|plane|cockpit|flight|runway|pilot/i.test(lower)) {
-    variants.push("airplane taking off", "aircraft flying", "airport runway takeoff");
-  }
-  if (/hand|touch|finger|gesture|close[- ]?up/i.test(lower)) {
-    variants.push("people holding hands", "hands working close up", "hands holding object close up");
-  }
-  if (/looking|sky|person|man|woman|actor|celebrity|film|movie|scene/i.test(lower)) {
-    variants.push("person looking up at sky", "people walking outdoors", "person silhouette under night sky");
-  }
-  if (/night|marquee|theater|cinema|movie|concert|event/i.test(lower)) {
-    variants.push("city at night", "night city time lapse", "night street traffic");
-  }
-  if (/couple|romantic|love|date|people|family/i.test(lower)) {
-    variants.push("people walking together", "people walking");
-  }
-  if (/traffic|street|road|city|urban/i.test(lower)) {
-    variants.push("city street time lapse", "urban traffic vehicles road");
-  }
-  if (/mumbai|india/i.test(lower)) variants.push("India city street vehicles");
-  if (/nature|forest|tree|landscape|mountain/i.test(lower)) {
-    variants.push("nature time lapse", "clouds landscape time lapse");
+    variants.push("airplane taking off");
+  } else if (/phone|scroll|social media|smartphone/i.test(lower)) {
+    variants.push("person using smartphone");
+  } else if (/hand|touch|finger|gesture|close[- ]?up/i.test(lower)) {
+    variants.push("people holding hands");
+  } else if (/game|gaming|controller|console|playstation/i.test(lower)) {
+    variants.push("people playing video games");
+  } else if (/couple|romantic|love|date|family/i.test(lower)) {
+    variants.push("people walking together");
+  } else if (/night|marquee|theater|cinema|movie|concert|event/i.test(lower)) {
+    variants.push("city at night");
+  } else if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
+    variants.push("sunset time lapse");
+  } else if (/nature|forest|tree|landscape|mountain/i.test(lower)) {
+    variants.push("nature time lapse");
+  } else if (/traffic|street|road|city|urban/i.test(lower)) {
+    variants.push("city street time lapse");
+  } else if (/looking|sky|person|man|woman|actor|celebrity|film|scene/i.test(lower)) {
+    variants.push("people walking outdoors");
   }
 
   variants.push("people", "city", "nature");
-  return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 7);
+  return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 4);
 }
 
+const searchCache = new Map();
+let lastSearchAt = 0;
+
+async function fetchSearchPages(params, variant, failures) {
+  const cacheKey = params.toString();
+  if (searchCache.has(cacheKey)) return searchCache.get(cacheKey);
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const throttleMs = Math.max(0, 1500 - (Date.now() - lastSearchAt));
+    if (throttleMs) await new Promise((resolve) => setTimeout(resolve, throttleMs));
+    lastSearchAt = Date.now();
+
+    let response;
+    try {
+      response = await fetch(`${API_URL}?${params}`, {
+        headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+        signal: AbortSignal.timeout(12000)
+      });
+    } catch (error) {
+      failures.push(`${variant}: ${String(error?.message || error).slice(0, 100)}`);
+      if (attempt === 2) return [];
+      await new Promise((resolve) => setTimeout(resolve, [1500, 3500, 7000][attempt]));
+      continue;
+    }
+
+    if (response.status === 429 || [500, 502, 503, 504].includes(response.status)) {
+      const retryAfter = Number(response.headers.get("retry-after") || 0);
+      await response.body?.cancel().catch(() => {});
+      if (attempt === 2) {
+        failures.push(`${variant}: HTTP ${response.status} after retries`);
+        return [];
+      }
+      const backoff = retryAfter > 0
+        ? Math.min(retryAfter * 1000, 15000)
+        : [2000, 5000, 10000][attempt];
+      await new Promise((resolve) => setTimeout(resolve, backoff));
+      continue;
+    }
+
+    if (!response.ok) {
+      failures.push(`${variant}: HTTP ${response.status}`);
+      return [];
+    }
+
+    const data = await response.json();
+    const pages = Array.isArray(data.query?.pages) ? data.query.pages : [];
+    searchCache.set(cacheKey, pages);
+    return pages;
+  }
+  return [];
+}
 async function searchScene(query, usedTitles) {
   const failures = [];
   for (const variant of searchVariants(query)) {
@@ -85,16 +127,7 @@ async function searchScene(query, usedTitles) {
       format: "json",
       formatversion: "2"
     });
-    const response = await fetch(`${API_URL}?${params}`, {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-      signal: AbortSignal.timeout(12000)
-    });
-    if (!response.ok) {
-      failures.push(`${variant}: HTTP ${response.status}`);
-      continue;
-    }
-    const data = await response.json();
-    const pages = Array.isArray(data.query?.pages) ? data.query.pages : [];
+    const pages = await fetchSearchPages(params, variant, failures);
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       const metadata = info?.extmetadata || {};
