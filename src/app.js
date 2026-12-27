@@ -1,5 +1,8 @@
 import express from "express";
 import { randomUUID } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import helmet from "helmet";
 import pino from "pino";
 import pinoHttp from "pino-http";
@@ -8,11 +11,47 @@ import { channels } from "./config/channels.js";
 import { evaluateAssetRights } from "./policy/rights.js";
 import { generateShortScripts } from "./services/ai.js";
 import { runDailyPrivateDraftPipeline, runDailyPublicShortPipeline } from "./services/pipeline.js";
-import { createYouTubeAuthorizationRequest, exchangeYouTubeCode, getIndiaPopularVideos, youtubeOAuthConfigured } from "./services/youtube.js";
+import { createYouTubeAuthorizationRequest, exchangeYouTubeCode, getIndiaPopularVideos, listRecentYouTubeUploads, youtubeOAuthConfigured } from "./services/youtube.js";
 
 const logger = pino({ level: env.LOG_LEVEL });
 const dailyJobs = new Map();
 let activeDailyJobId = null;
+const jobStateRoot = path.resolve(process.env.JOB_STATE_ROOT || path.join(os.tmpdir(), "ai-media-automation", "job-state"));
+
+async function persistDailyJob(job) {
+  await mkdir(jobStateRoot, { recursive: true });
+  const target = path.join(jobStateRoot, `${job.jobId}.json`);
+  const temporary = path.join(jobStateRoot, `.${job.jobId}.${process.pid}.tmp`);
+  await writeFile(temporary, JSON.stringify(job), { mode: 0o600 });
+  await rename(temporary, target);
+}
+
+async function readPersistedDailyJob(jobId) {
+  if (!/^[0-9a-f-]{36}$/i.test(jobId)) return null;
+  try {
+    return JSON.parse(await readFile(path.join(jobStateRoot, `${jobId}.json`), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function recoverInterruptedJob() {
+  const entries = await readdir(jobStateRoot, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const jobId = entry.name.slice(0, -5);
+    const job = await readPersistedDailyJob(jobId);
+    if (job && ["queued", "running"].includes(job.status)) {
+      job.status = "interrupted";
+      job.error = "Render restarted while this job was active. Check recent YouTube uploads before retrying.";
+      job.finishedAt = new Date().toISOString();
+      await persistDailyJob(job);
+      return jobId;
+    }
+  }
+  return null;
+}
 export const app = express();
 
 app.disable("x-powered-by");
@@ -60,6 +99,18 @@ app.get("/api/status", (_req, res) => {
     },
     publishingEnabled: env.PUBLISHING_ENABLED
   });
+});
+
+app.get("/api/youtube/recent-uploads/github-actions", async (req, res) => {
+  try {
+    const { verifyGitHubActionsToken } = await import("./services/github-oidc.js");
+    await verifyGitHubActionsToken(req.get("authorization"));
+    const result = await listRecentYouTubeUploads(10);
+    return res.json(result);
+  } catch (error) {
+    logger.warn({ message: error.message }, "Recent YouTube upload verification failed");
+    return res.status(502).json({ error: "Recent YouTube upload verification failed", detail: error.message });
+  }
 });
 
 app.get("/api/channels", (_req, res) => {
@@ -176,14 +227,23 @@ async function startDailyJob(req, res, privacyStatus = "private") {
   if (privacyStatus === "public" && !env.PUBLISHING_ENABLED) return res.status(409).json({ error: "Public publishing is disabled. Enable it only after verifying YouTube channel and content safeguards." });
   if (missing.length) return res.status(503).json({ error: "Pipeline credentials are incomplete.", missing });
   if (activeDailyJobId) return res.status(409).json({ error: "A daily pipeline is already running.", jobId: activeDailyJobId });
+  const interruptedJobId = await recoverInterruptedJob();
+  if (interruptedJobId) return res.status(409).json({ error: "A previous pipeline was interrupted. Verify recent YouTube uploads before retrying.", jobId: interruptedJobId });
   const jobId = randomUUID();
   const job = { jobId, status: "queued", createdAt: new Date().toISOString(), requestedCount: count };
+  try {
+    await persistDailyJob(job);
+  } catch (error) {
+    logger.error({ message: error.message }, "Could not persist daily job state");
+    return res.status(500).json({ error: "Could not persist job state; no pipeline was started." });
+  }
   dailyJobs.set(jobId, job);
   activeDailyJobId = jobId;
   res.status(202).json({ ...job, statusUrl: `/api/jobs/daily-${privacyStatus === "public" ? "public-shorts" : "private-drafts"}/${jobId}` });
   setImmediate(async () => {
     job.status = "running";
     job.startedAt = new Date().toISOString();
+    await persistDailyJob(job);
     try {
       const result = privacyStatus === "public"
         ? await runDailyPublicShortPipeline({ count, categories })
@@ -192,11 +252,13 @@ async function startDailyJob(req, res, privacyStatus = "private") {
       const uploadedCount = privacyStatus === "public" ? result.uploadedPublicCount : result.uploadedPrivateCount;
       job.status = uploadedCount === count && result.failedCount === 0 ? "succeeded" : "partial";
       job.finishedAt = new Date().toISOString();
+      await persistDailyJob(job);
       logger.info({ jobId, privacyStatus, uploadedPrivateCount: result.uploadedPrivateCount, uploadedPublicCount: result.uploadedPublicCount, failedCount: result.failedCount }, "Daily Shorts pipeline finished");
     } catch (error) {
       job.status = "failed";
       job.error = String(error?.message || "Pipeline failed").slice(0, 500);
       job.finishedAt = new Date().toISOString();
+      await persistDailyJob(job);
       logger.error({ jobId, message: job.error }, "Daily private-draft pipeline failed");
     } finally {
       if (activeDailyJobId === jobId) activeDailyJobId = null;
@@ -236,7 +298,16 @@ app.post("/api/jobs/daily-public-shorts/github-actions", async (req, res) => {
 });
 
 async function readDailyPrivateDraftJob(req, res) {
-  const job = dailyJobs.get(req.params.jobId);
+  let job = dailyJobs.get(req.params.jobId);
+  if (!job) {
+    job = await readPersistedDailyJob(req.params.jobId);
+    if (job && ["queued", "running"].includes(job.status)) {
+      job.status = "interrupted";
+      job.error = "Render restarted while this job was active. Check recent YouTube uploads before retrying.";
+      job.finishedAt = new Date().toISOString();
+      await persistDailyJob(job);
+    }
+  }
   if (!job) return res.status(404).json({ error: "Job not found in this service instance." });
   return res.json(job);
 }

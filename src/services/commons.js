@@ -1,10 +1,13 @@
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { rm } from "node:fs/promises";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 const API_URL = "https://commons.wikimedia.org/w/api.php";
 const MAX_CLIPS = 5;
-const MAX_DOWNLOAD_BYTES = 80 * 1024 * 1024;
+const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
 const USER_AGENT = "AIMediaAutomation/1.0 (automated video production; Wikimedia Commons API client)";
 
 function plainText(value = "") {
@@ -159,6 +162,32 @@ async function searchScene(query, usedTitles) {
   throw new Error(`No suitable openly licensed moving footage found on Wikimedia Commons for: ${query}. Tried: ${failures.join("; ")}`);
 }
 
+async function streamResponseToFile(response, outputPath, minBytes, label) {
+  if (!response.body) throw new Error(label + " response had no body");
+  let received = 0;
+  const sizeLimit = new Transform({
+    transform(chunk, _encoding, callback) {
+      received += chunk.length;
+      if (received > MAX_DOWNLOAD_BYTES) {
+        callback(new Error(label + " exceeds the 25 MB download limit"));
+        return;
+      }
+      callback(null, chunk);
+    }
+  });
+  try {
+    await pipeline(Readable.fromWeb(response.body), sizeLimit, createWriteStream(outputPath, { flags: "wx" }));
+  } catch (error) {
+    await rm(outputPath, { force: true }).catch(() => {});
+    throw error;
+  }
+  if (received < minBytes) {
+    await rm(outputPath, { force: true }).catch(() => {});
+    throw new Error(label + " is empty or too small");
+  }
+  return received;
+}
+
 async function downloadClip(asset, outputPath) {
   let response;
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -181,11 +210,7 @@ async function downloadClip(asset, outputPath) {
   if (!response?.ok) throw new Error("Wikimedia Commons video download failed after retries");
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons video exceeds the 80 MB safety limit");
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length < 10000 || bytes.length > MAX_DOWNLOAD_BYTES) {
-    throw new Error("Commons returned an empty or oversized video file");
-  }
-  await writeFile(outputPath, bytes, { flag: "wx" });
+  await streamResponseToFile(response, outputPath, 10000, "Commons video");
   return {
     path: outputPath,
     title: asset.title,
@@ -238,19 +263,17 @@ async function downloadImage(asset, outputPath) {
   if (!response.ok) throw new Error(`Wikimedia image download failed (${response.status})`);
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons image exceeds the 80 MB safety limit");
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length < 1000 || bytes.length > MAX_DOWNLOAD_BYTES) throw new Error("Commons returned an empty or oversized image");
-  await writeFile(outputPath, bytes, { flag: "wx" });
+  await streamResponseToFile(response, outputPath, 1000, "Commons image");
 }
 
 function createMotionClip(imagePath, outputPath) {
   return new Promise((resolve, reject) => {
     const args = [
       "-hide_banner", "-loglevel", "error", "-y",
-      "-loop", "1", "-framerate", "30", "-i", imagePath,
+      "-threads", "1", "-loop", "1", "-framerate", "24", "-i", imagePath,
       "-t", "5",
-      "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.001,1.06)':d=150:s=1080x1920:fps=30,format=yuv420p",
-      "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+      "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,zoompan=z='min(zoom+0.001,1.06)':d=120:s=720x1280:fps=24,format=yuv420p",
+      "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-threads", "1",
       "-pix_fmt", "yuv420p", "-movflags", "+faststart", outputPath
     ];
     const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
