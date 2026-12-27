@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - name: Request GitHub OIDC token and start private-draft job
+      - name: Request GitHub OIDC token and start public Shorts job
         id: start
         env:
           API_BASE_URL: https://ai-media-automation-api.onrender.com
