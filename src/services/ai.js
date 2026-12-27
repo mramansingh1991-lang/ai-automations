@@ -58,6 +58,28 @@ function ensureFactChecks(script) {
   return script;
 }
 
+function ensureSourceUrls(script, topics) {
+  const valid = Array.isArray(script.sourceUrls)
+    ? script.sourceUrls.filter((value) => {
+        if (typeof value !== "string") return false;
+        try { return new URL(value).protocol === "https:"; } catch { return false; }
+      }).slice(0, 3)
+    : [];
+  if (valid.length) {
+    script.sourceUrls = valid;
+    return script;
+  }
+
+  // Trend videos are discovery leads only, never treated as evidence for factual claims.
+  const leads = topics.map((topic) => topic?.sourceVideoUrl).filter((value) => {
+    if (typeof value !== "string") return false;
+    try { return new URL(value).protocol === "https:"; } catch { return false; }
+  }).slice(0, 3);
+  if (!leads.length) throw new Error("No valid research-lead URLs available for source review");
+  script.sourceUrls = leads;
+  return script;
+}
+
 export const CATEGORY_PLAN = Object.freeze(["romantic", "information", "ai", "kids", "random"]);
 
 export async function generateShortScripts(topics, count = 5, categories = []) {
@@ -84,7 +106,7 @@ export async function generateShortScripts(topics, count = 5, categories = []) {
       const raw = await fn(prompt);
       const parsed = JSON.parse(raw.replace(/^\uFEFF/, "").trim());
       if (!Array.isArray(parsed.scripts) || parsed.scripts.length !== count) throw new Error("Provider returned an unexpected script count");
-      const scripts = parsed.scripts.map((script) => ensureFactChecks(script || {}));
+      const scripts = parsed.scripts.map((script) => ensureSourceUrls(ensureFactChecks(script || {}), topics));
       return { provider, scripts };
     } catch (error) {
       errors.push({ provider, message: error.message });
