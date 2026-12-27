@@ -40,6 +40,9 @@ function searchVariants(query) {
   if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
     variants.push("sunset time lapse", "city skyline time lapse", "clouds at sunset");
   }
+  if (/airplane|aircraft|plane|cockpit|flight|runway|pilot/i.test(lower)) {
+    variants.push("airplane taking off", "aircraft flying", "airport runway takeoff");
+  }
   if (/hand|touch|finger|gesture|close[- ]?up/i.test(lower)) {
     variants.push("people holding hands", "hands working close up", "hands holding object close up");
   }
