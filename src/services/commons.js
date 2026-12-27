@@ -1,7 +1,7 @@
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -342,6 +342,7 @@ async function searchImageScene(query, usedTitles) {
   try {
     return await searchOpenverseImageScene(query, usedTitles);
   } catch (openverseError) {
+    if (/429|rate-limit/i.test(openverseError.message)) throw openverseError;
     try {
       return await searchCommonsImageScene(query, usedTitles);
     } catch (commonsError) {
@@ -381,6 +382,86 @@ function createMotionClip(imagePath, outputPath) {
   });
 }
 
+async function createSyntheticMotionClip(scene, outputPath, index) {
+  const query = String(scene?.query || "Trending insight")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const title = query.split(" ").slice(0, 4).join(" ").toUpperCase() || "TRENDING INSIGHT";
+  const titlePath = path.join(path.dirname(outputPath), `scene-${index + 1}-graphic-title.txt`);
+  await writeFile(titlePath, title, { flag: "wx" });
+  const fontPath = path.resolve(process.env.VIDEO_FONT_PATH || "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf")
+    .replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+  const textPath = path.resolve(titlePath).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+  const lower = query.toLowerCase();
+  const bg = ["0x0b1020", "0x101827", "0x0d1b2a", "0x1b1735", "0x10231f"][index % 5];
+  const filters = [
+    "drawgrid=width=72:height=72:thickness=1:color=white@0.06",
+    "drawbox=x='mod(t*110,900)-120':y=150:w=210:h=210:color=0x38bdf8@0.16:t=fill",
+    "drawbox=x='720-mod(t*90,900)':y=870:w=170:h=170:color=0xa78bfa@0.18:t=fill",
+    "drawbox=x=48:y=360:w=624:h=470:color=white@0.05:t=fill",
+    "drawbox=x=48:y=360:w=624:h=5:color=0x38bdf8@0.85:t=fill"
+  ];
+  if (/game|gaming|console|controller/.test(lower)) {
+    filters.push(
+      "drawbox=x=155:y=520:w=410:h=185:color=0xe2e8f0@0.95:t=8",
+      "drawbox=x=220:y=565:w=76:h=76:color=0x38bdf8@0.9:t=fill",
+      "drawbox=x=430:y=560:w=44:h=44:color=0xa78bfa@0.95:t=fill",
+      "drawbox=x=485:y=610:w=44:h=44:color=0xf472b6@0.95:t=fill"
+    );
+  } else if (/phone|smartphone|social media|scroll/.test(lower)) {
+    filters.push(
+      "drawbox=x=235:y=400:w=250:h=550:color=0xe2e8f0@0.95:t=8",
+      "drawbox=x=255:y=435:w=210:h=470:color=0x0f172a:t=fill",
+      "drawbox=x=325:y=455:w=70:h=8:color=white@0.85:t=fill",
+      "drawbox=x=295:y=555:w=130:h=130:color=0x38bdf8@0.75:t=fill"
+    );
+  } else if (/laptop|computer|typing|office|technology/.test(lower)) {
+    filters.push(
+      "drawbox=x=135:y=460:w=450:h=290:color=0xe2e8f0@0.95:t=8",
+      "drawbox=x=155:y=480:w=410:h=250:color=0x0f172a:t=fill",
+      "drawbox=x=90:y=755:w=540:h=34:color=0xe2e8f0@0.95:t=fill",
+      "drawbox=x=185:y=790:w=350:h=8:color=0x38bdf8@0.85:t=fill"
+    );
+  } else if (/traffic|street|road|city|urban/.test(lower)) {
+    filters.push(
+      "drawbox=x=70:y=560:w=110:h=310:color=0x334155:t=fill",
+      "drawbox=x=205:y=470:w=135:h=400:color=0x475569:t=fill",
+      "drawbox=x=365:y=525:w=120:h=345:color=0x334155:t=fill",
+      "drawbox=x=510:y=430:w=125:h=440:color=0x475569:t=fill",
+      "drawbox=x=0:y=900:w=720:h=280:color=0x020617:t=fill",
+      "drawbox=x='mod(t*180,900)-180':y=1060:w=110:h=12:color=0xfde68a:t=fill"
+    );
+  } else {
+    filters.push(
+      "drawbox=x=105:y=760:w=82:h='120+45*sin(t*2)':color=0x38bdf8@0.9:t=fill",
+      "drawbox=x=235:y=680:w=82:h='200+45*sin(t*2+1)':color=0xa78bfa@0.9:t=fill",
+      "drawbox=x=365:y=590:w=82:h='290+45*sin(t*2+2)':color=0xf472b6@0.9:t=fill",
+      "drawbox=x=495:y=500:w=82:h='380+45*sin(t*2+3)':color=0x34d399@0.9:t=fill"
+    );
+  }
+  filters.push(
+    `drawtext=fontfile='${fontPath}':text='ORIGINAL MOTION GRAPHIC':fontcolor=0x93c5fd:fontsize=24:x=72:y=285`,
+    `drawtext=fontfile='${fontPath}':textfile='${textPath}':fontcolor=white:fontsize=46:line_spacing=12:box=1:boxcolor=black@0.28:boxborderw=18:x=(w-text_w)/2:y=970`,
+    `drawtext=fontfile='${fontPath}':text='INDIA / TRENDING NOW':fontcolor=0xfde68a:fontsize=24:x=72:y=1090`
+  );
+  const args = [
+    "-hide_banner", "-loglevel", "error", "-y", "-filter_complex_threads", "1",
+    "-f", "lavfi", "-i", `color=c=${bg}:s=720x1280:r=24:d=5`,
+    "-vf", filters.join(","),
+    "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-threads", "1",
+    "-pix_fmt", "yuv420p", "-movflags", "+faststart", outputPath
+  ];
+  await new Promise((resolve, reject) => {
+    const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000); });
+    child.once("error", (error) => reject(new Error(`FFmpeg could not start: ${error.message}`)));
+    child.once("close", (code) => code === 0 ? resolve() : reject(new Error(`FFmpeg motion graphic failed (${code}): ${stderr.slice(-1500)}`)));
+  });
+  return outputPath;
+}
+
 export async function fetchCommonsSceneClips(visualPlan, workspace) {
   if (!Array.isArray(visualPlan) || visualPlan.length !== MAX_CLIPS) {
     throw new Error(`Exactly ${MAX_CLIPS} scene searches are required for a footage-based Short`);
@@ -401,19 +482,36 @@ export async function fetchCommonsSceneClips(visualPlan, workspace) {
       clip = await downloadClip(asset, outputPath);
       clip.mediaType = "video";
     } catch (videoError) {
-      const asset = await searchImageScene(scene.query.trim(), usedTitles);
-      usedTitles.add(asset.sourceId || `File:${asset.title}`);
-      const imageExtension = asset.mime === "image/png" ? "png" : asset.mime === "image/webp" ? "webp" : "jpg";
-      const imagePath = path.join(workspace, `scene-${index + 1}-source.${imageExtension}`);
-      await downloadImage(asset, imagePath);
-      const outputPath = path.join(workspace, `scene-${index + 1}-motion.mp4`);
-      await createMotionClip(imagePath, outputPath);
-      clip = {
-        path: outputPath, title: asset.title, creator: asset.creator, pageUrl: asset.pageUrl,
-        source: `${asset.source || "Wikimedia Commons"} image animated with pan/zoom`, license: asset.license,
-        licenseUrl: asset.licenseUrl, duration: 5, mediaType: "image-animated",
-        originalVideoSearchError: String(videoError?.message || videoError).slice(0, 180)
-      };
+      try {
+        const asset = await searchImageScene(scene.query.trim(), usedTitles);
+        usedTitles.add(asset.sourceId || `File:${asset.title}`);
+        const imageExtension = asset.mime === "image/png" ? "png" : asset.mime === "image/webp" ? "webp" : "jpg";
+        const imagePath = path.join(workspace, `scene-${index + 1}-source.${imageExtension}`);
+        await downloadImage(asset, imagePath);
+        const outputPath = path.join(workspace, `scene-${index + 1}-motion.mp4`);
+        await createMotionClip(imagePath, outputPath);
+        clip = {
+          path: outputPath, title: asset.title, creator: asset.creator, pageUrl: asset.pageUrl,
+          source: `${asset.source || "Wikimedia Commons"} image animated with pan/zoom`, license: asset.license,
+          licenseUrl: asset.licenseUrl, duration: 5, mediaType: "image-animated",
+          originalVideoSearchError: String(videoError?.message || videoError).slice(0, 180)
+        };
+      } catch (imageError) {
+        const outputPath = path.join(workspace, `scene-${index + 1}-original-motion.mp4`);
+        await createSyntheticMotionClip(scene, outputPath, index);
+        clip = {
+          path: outputPath,
+          title: `Original motion graphic ${index + 1}`,
+          creator: "AI Media Automation",
+          pageUrl: "",
+          source: "Original project-generated motion graphic",
+          license: "Original project-generated visual",
+          licenseUrl: "",
+          duration: 5,
+          mediaType: "original-motion-graphic",
+          fallbackReason: `${String(videoError?.message || videoError).slice(0, 100)}; ${String(imageError?.message || imageError).slice(0, 100)}`
+        };
+      }
     }
     clips.push({ ...clip, caption: typeof scene.caption === "string" ? scene.caption : "" });
   }
