@@ -31,12 +31,27 @@ function safeMediaUrl(value) {
 
 function searchVariants(query) {
   const clean = query.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
+  const lower = clean.toLowerCase();
   const variants = [clean];
   const terms = clean.split(/\s+/).filter((word) => word.length > 2);
   if (terms.length > 2) variants.push(terms.slice(-2).join(" "));
-  if (/traffic|street|road|city/i.test(clean)) variants.push("urban traffic vehicles road");
-  if (/mumbai/i.test(clean)) variants.push("India city street vehicles");
-  return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 4);
+
+  // Search broad, relevant B-roll terms when an exact scene has no Commons video.
+  if (/sunset|sunrise|rooftop|skyline|evening|dusk|night/i.test(lower)) {
+    variants.push("sunset time lapse", "city skyline time lapse", "clouds at sunset");
+  }
+  if (/couple|romantic|love|date|people|family/i.test(lower)) {
+    variants.push("people walking together", "people walking");
+  }
+  if (/traffic|street|road|city|urban/i.test(lower)) {
+    variants.push("city street time lapse", "urban traffic vehicles road");
+  }
+  if (/mumbai|india/i.test(lower)) variants.push("India city street vehicles");
+  if (/nature|forest|tree|landscape|mountain/i.test(lower)) {
+    variants.push("nature time lapse", "clouds landscape time lapse");
+  }
+
+  return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 7);
 }
 
 async function searchScene(query, usedTitles) {
