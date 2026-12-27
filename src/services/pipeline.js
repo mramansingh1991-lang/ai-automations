@@ -9,6 +9,15 @@ import { renderHindiShort } from "./render.js";
 import { fetchCommonsSceneClips } from "./commons.js";
 import { cleanupExpiredFailedWorkspaces, deleteUploadedJobWorkspace } from "../privacy/retention.js";
 
+async function runStage(name, action) {
+  try {
+    return await action();
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`${name}: ${detail}`, { cause: error });
+  }
+}
+
 function validateScript(script, index) {
   for (const key of ["title", "hook", "scriptHindi"]) {
     if (typeof script?.[key] !== "string" || script[key].trim().length < 5) throw new Error(`Script ${index + 1} is missing valid ${key}`);
@@ -44,14 +53,14 @@ export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] 
   const existing = await readdir(root, { withFileTypes: true });
   await cleanupExpiredFailedWorkspaces({ tempRoot: root, jobDirectories: existing.filter((entry) => entry.isDirectory()).map((entry) => path.join(root, entry.name)), ttlHours: 24 });
 
-  const connectedChannel = await getYouTubeAuthorizedChannel();
+  const connectedChannel = await runStage("YouTube OAuth/channel verification", () => getYouTubeAuthorizedChannel());
   if (connectedChannel.id !== env.YOUTUBE_CHANNEL_ID) throw new Error("The connected YouTube channel does not match YOUTUBE_CHANNEL_ID; refusing to upload to the wrong channel");
 
-  const popular = await getIndiaPopularVideos();
+  const popular = await runStage("India trend discovery", () => getIndiaPopularVideos());
   const leads = popular.filter((video) => video.title && video.url).sort((a, b) => b.views - a.views).slice(0, 3)
     .map((video) => ({ topicLead: video.title, sourceVideoUrl: video.url, channel: video.channelTitle, views: video.views }));
   if (!leads.length) throw new Error("No India YouTube popularity leads were returned");
-  const generated = await generateShortScripts(leads, count, categories);
+  const generated = await runStage("AI script generation", () => generateShortScripts(leads, count, categories));
   if (!Array.isArray(generated.scripts) || generated.scripts.length !== count) throw new Error("AI provider did not return the requested number of scripts");
 
   const results = [];
