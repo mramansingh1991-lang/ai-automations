@@ -6,9 +6,10 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const API_URL = "https://commons.wikimedia.org/w/api.php";
+const OPENVERSE_API_URL = "https://api.openverse.org/v1/images/";
 const MAX_CLIPS = 5;
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
-const USER_AGENT = "AIMediaAutomation/1.0 (automated video production; Wikimedia Commons API client)";
+const USER_AGENT = "AIMediaAutomation/1.0 (https://github.com/mramansingh1991-lang/ai-automations; open-licensed media client)";
 
 function plainText(value = "") {
   return String(value).replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ")
@@ -28,7 +29,7 @@ function safeMediaUrl(value) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" &&
-      (url.hostname === "upload.wikimedia.org" || url.hostname.endsWith(".wikimedia.org") ||
+      (url.hostname === "api.openverse.org" || url.hostname === "upload.wikimedia.org" || url.hostname.endsWith(".wikimedia.org") ||
        url.hostname === "upload.wikimediausercontent.org" || url.hostname.endsWith(".wikimediausercontent.org"));
   } catch { return false; }
 }
@@ -64,7 +65,7 @@ function searchVariants(query) {
   }
 
   variants.push("people");
-  return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 4);
+  return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 2);
 }
 const searchCache = new Map();
 let lastSearchAt = 0;
@@ -73,7 +74,7 @@ async function fetchSearchPages(params, variant, failures) {
   const cacheKey = params.toString();
   if (searchCache.has(cacheKey)) return searchCache.get(cacheKey);
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     const throttleMs = Math.max(0, 1500 - (Date.now() - lastSearchAt));
     if (throttleMs) await new Promise((resolve) => setTimeout(resolve, throttleMs));
     lastSearchAt = Date.now();
@@ -86,21 +87,26 @@ async function fetchSearchPages(params, variant, failures) {
       });
     } catch (error) {
       failures.push(`${variant}: ${String(error?.message || error).slice(0, 100)}`);
-      if (attempt === 2) return [];
+      if (attempt === 1) return [];
       await new Promise((resolve) => setTimeout(resolve, [1500, 3500, 7000][attempt]));
       continue;
     }
 
-    if (response.status === 429 || [500, 502, 503, 504].includes(response.status)) {
+    if (response.status === 429) {
+      failures.push(`${variant}: HTTP 429; switching to Openverse fallback`);
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
+    if ([500, 502, 503, 504].includes(response.status)) {
       const retryAfter = Number(response.headers.get("retry-after") || 0);
       await response.body?.cancel().catch(() => {});
-      if (attempt === 2) {
+      if (attempt === 1) {
         failures.push(`${variant}: HTTP ${response.status} after retries`);
         return [];
       }
       const backoff = retryAfter > 0
         ? Math.min(retryAfter * 1000, 15000)
-        : [2000, 5000, 10000][attempt];
+        : [4000, 8000][attempt];
       await new Promise((resolve) => setTimeout(resolve, backoff));
       continue;
     }
@@ -111,6 +117,10 @@ async function fetchSearchPages(params, variant, failures) {
     }
 
     const data = await response.json();
+    if (data.error) {
+      failures.push(`${variant}: API ${data.error.code || "error"}: ${String(data.error.info || "").slice(0, 100)}`);
+      return [];
+    }
     const rawPages = data.query?.pages;
     const pages = Array.isArray(rawPages) ? rawPages : rawPages && typeof rawPages === "object" ? Object.values(rawPages) : [];
     searchCache.set(cacheKey, pages);
@@ -126,7 +136,7 @@ async function searchScene(query, usedTitles) {
       generator: "search",
       gsrsearch: `filetype:video ${variant.slice(0, 100)}`,
       gsrnamespace: "6",
-      gsrlimit: "50",
+      gsrlimit: "20",
       prop: "imageinfo",
       iiprop: "url|mime|size|extmetadata",
       iiurlwidth: "720",
@@ -134,6 +144,7 @@ async function searchScene(query, usedTitles) {
       formatversion: "2"
     });
     const pages = await fetchSearchPages(params, variant, failures);
+    if (pages === null) break;
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       const metadata = info?.extmetadata || {};
@@ -224,16 +235,17 @@ async function downloadClip(asset, outputPath) {
   };
 }
 
-async function searchImageScene(query, usedTitles) {
+async function searchCommonsImageScene(query, usedTitles) {
   const failures = [];
   for (const variant of searchVariants(query)) {
     const params = new URLSearchParams({
       action: "query", generator: "search", gsrsearch: variant.slice(0, 100),
-      gsrnamespace: "6", gsrlimit: "50", prop: "imageinfo",
+      gsrnamespace: "6", gsrlimit: "20", prop: "imageinfo",
       iiprop: "url|mime|size|extmetadata", iiurlwidth: "1080",
       format: "json", formatversion: "2"
     });
     const pages = await fetchSearchPages(params, variant, failures);
+    if (pages === null) break;
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       const metadata = info?.extmetadata || {};
@@ -256,12 +268,94 @@ async function searchImageScene(query, usedTitles) {
   throw new Error(`No reusable still image found for scene: ${query}. Tried: ${failures.join("; ")}`);
 }
 
+async function searchOpenverseImageScene(query, usedTitles) {
+  const lower = query.toLowerCase();
+  let searchTerm = query.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 5).join(" ");
+  if (/game|gaming|console|controller|playstation|animation/.test(lower)) searchTerm = "video game controller";
+  else if (/laptop|computer|typing|office|technology/.test(lower)) searchTerm = "laptop computer";
+  else if (/phone|scroll|social media|smartphone/.test(lower)) searchTerm = "smartphone";
+  else if (/traffic|street|road|city|urban/.test(lower)) searchTerm = "city street traffic";
+  else if (/nature|forest|tree|landscape|mountain/.test(lower)) searchTerm = "forest landscape";
+  else if (/couple|romantic|love|date|family/.test(lower)) searchTerm = "couple walking";
+  else if (/food|cooking|kitchen|meal/.test(lower)) searchTerm = "food cooking";
+
+  const params = new URLSearchParams({
+    q: searchTerm,
+    license: "cc0,by,pdm",
+    license_type: "commercial",
+    extension: "jpg,png,webp",
+    page_size: "20",
+    mature: "false"
+  });
+  let response;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    response = await fetch(`${OPENVERSE_API_URL}?${params}`, {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(20000)
+    });
+    if (response.ok) break;
+    const status = response.status;
+    const retryAfter = Number(response.headers.get("retry-after") || 0);
+    await response.body?.cancel().catch(() => {});
+    if (status !== 429 && ![500, 502, 503, 504].includes(status)) {
+      throw new Error(`Openverse image search failed (${status})`);
+    }
+    if (attempt === 1) throw new Error(`Openverse image search rate-limited (${status})`);
+    await new Promise((resolve) => setTimeout(resolve, retryAfter > 0 ? Math.min(retryAfter * 1000, 15000) : 5000));
+  }
+
+  const data = await response.json();
+  const results = Array.isArray(data.results) ? data.results : [];
+  for (const result of results) {
+    const licenseCode = String(result.license || "").toLowerCase();
+    const filetype = String(result.filetype || "").toLowerCase();
+    const thumbnail = result.thumbnail;
+    if (!result.id || usedTitles.has(result.id) || !["cc0", "by", "pdm"].includes(licenseCode) ||
+        !["jpg", "jpeg", "png", "webp"].includes(filetype) || result.mature === true ||
+        Number(result.width) < 480 || Number(result.height) < 480 ||
+        !safeMediaUrl(thumbnail)) continue;
+    const license = licenseCode === "cc0" ? "CC0" :
+      licenseCode === "pdm" ? "Public Domain Mark" :
+      `CC BY ${result.license_version || "4.0"}`;
+    const pageUrl = result.foreign_landing_url || result.detail_url;
+    if (!pageUrl || !/^https:\/\//i.test(pageUrl)) continue;
+    return {
+      title: plainText(result.title || result.id),
+      sourceId: result.id,
+      source: "Openverse",
+      creator: plainText(result.creator || "Unknown creator"),
+      license,
+      licenseUrl: /^https:\/\//i.test(result.license_url || "") ? result.license_url : "",
+      pageUrl,
+      url: thumbnail,
+      mime: filetype === "png" ? "image/png" : filetype === "webp" ? "image/webp" : "image/jpeg",
+      size: Number(result.filesize) || 0,
+      attribution: plainText(result.attribution || "")
+    };
+  }
+  throw new Error(`Openverse found no suitable commercial CC0/CC BY images for: ${searchTerm} (results: ${results.length})`);
+}
+
+async function searchImageScene(query, usedTitles) {
+  try {
+    return await searchOpenverseImageScene(query, usedTitles);
+  } catch (openverseError) {
+    try {
+      return await searchCommonsImageScene(query, usedTitles);
+    } catch (commonsError) {
+      throw new Error(`Openverse fallback: ${openverseError.message}; Commons fallback: ${commonsError.message}`);
+    }
+  }
+}
+
 async function downloadImage(asset, outputPath) {
   const response = await fetch(asset.url, {
     headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
     signal: AbortSignal.timeout(60000)
   });
-  if (!response.ok) throw new Error(`Wikimedia image download failed (${response.status})`);
+  if (!response.ok) throw new Error(`Licensed image download failed (${response.status})`);
+  const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+  if (!contentType.startsWith("image/")) throw new Error("Licensed image endpoint returned a non-image response");
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons image exceeds the 25 MB safety limit");
   await streamResponseToFile(response, outputPath, 1000, "Commons image");
@@ -299,14 +393,14 @@ export async function fetchCommonsSceneClips(visualPlan, workspace) {
     let clip;
     try {
       const asset = await searchScene(scene.query.trim(), usedTitles);
-      usedTitles.add(`File:${asset.title}`);
+      usedTitles.add(asset.sourceId || `File:${asset.title}`);
       const extension = asset.mime === "video/mp4" ? "mp4" : asset.mime === "video/ogg" ? "ogv" : "webm";
       const outputPath = path.join(workspace, `scene-${index + 1}.${extension}`);
       clip = await downloadClip(asset, outputPath);
       clip.mediaType = "video";
     } catch (videoError) {
       const asset = await searchImageScene(scene.query.trim(), usedTitles);
-      usedTitles.add(`File:${asset.title}`);
+      usedTitles.add(asset.sourceId || `File:${asset.title}`);
       const imageExtension = asset.mime === "image/png" ? "png" : asset.mime === "image/webp" ? "webp" : "jpg";
       const imagePath = path.join(workspace, `scene-${index + 1}-source.${imageExtension}`);
       await downloadImage(asset, imagePath);
@@ -314,7 +408,7 @@ export async function fetchCommonsSceneClips(visualPlan, workspace) {
       await createMotionClip(imagePath, outputPath);
       clip = {
         path: outputPath, title: asset.title, creator: asset.creator, pageUrl: asset.pageUrl,
-        source: "Wikimedia Commons image animated with pan/zoom", license: asset.license,
+        source: `${asset.source || "Wikimedia Commons"} image animated with pan/zoom`, license: asset.license,
         licenseUrl: asset.licenseUrl, duration: 5, mediaType: "image-animated",
         originalVideoSearchError: String(videoError?.message || videoError).slice(0, 180)
       };
