@@ -38,7 +38,7 @@ function filterPath(value) {
 export async function renderHindiShort({ audioPath, outputPath, workspace, title, hook, clips }) {
   if (!audioPath || !outputPath || !workspace) throw new Error("Audio, output and workspace paths are required");
   if (!Array.isArray(clips) || clips.length !== 5) {
-    throw new Error("Real moving footage is mandatory: exactly five downloaded scene clips are required. Static-card fallback is disabled.");
+    throw new Error("Exactly five licensed scene clips are required.");
   }
   const audio = await readFile(audioPath);
   if (audio.length < 44 || audio.subarray(0, 4).toString() !== "RIFF" || audio.subarray(8, 12).toString() !== "WAVE") throw new Error("Narration must be a valid WAV file");
@@ -100,7 +100,7 @@ export async function renderHindiShort({ audioPath, outputPath, workspace, title
   return {
     outputPath, bytes: result.length, durationSeconds: Math.round(duration),
     width: 1080, height: 1920, format: "mp4",
-    visualSource: "Wikimedia_Commons_real_video",
+    visualSource: clips.some((clip) => clip.mediaType === "image-animated") ? "Wikimedia_Commons_mixed_media" : "Wikimedia_Commons_real_video",
     sceneCount: clips.length,
     footageCredits: clips.map(({ title: clipTitle, creator, pageUrl, source, license, licenseUrl }) => ({ title: clipTitle, creator, pageUrl, source, license, licenseUrl }))
   };
