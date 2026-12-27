@@ -105,7 +105,9 @@ async function runDailyPipeline({ count = 5, categories = [], privacyStatus = "p
       await deleteUploadedJobWorkspace({ tempRoot: root, jobDirectory });
       results.push({ index: index + 1, status: `uploaded_${privacyStatus}`, videoId: uploaded.videoId, url: uploaded.url, durationSeconds: rendered.durationSeconds, bytes: rendered.bytes, sceneCount: rendered.sceneCount, footageSource: "Wikimedia Commons", aiProvider: generated.provider });
     } catch (error) {
-      results.push({ index: index + 1, status: "failed", stage, reason: String(error?.message || error).slice(0, 300), retainedForRetry: Boolean(jobDirectory) });
+      const reason = String(error?.message || error).slice(0, 300);
+      console.error(JSON.stringify({ event: "short_video_failed", index: index + 1, stage, reason }));
+      results.push({ index: index + 1, status: "failed", stage, reason, retainedForRetry: Boolean(jobDirectory) });
     }
   }
 
