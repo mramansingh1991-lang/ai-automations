@@ -34,7 +34,7 @@ function safeMediaUrl(value) {
 }
 
 function searchVariants(query) {
-  const clean = query.replace(/[()"]/g, " ").replace(/\\s+/g, " ").trim();
+  const clean = query.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
   const lower = clean.toLowerCase();
   const variants = [clean];
 
@@ -111,7 +111,8 @@ async function fetchSearchPages(params, variant, failures) {
     }
 
     const data = await response.json();
-    const pages = Array.isArray(data.query?.pages) ? data.query.pages : [];
+    const rawPages = data.query?.pages;
+    const pages = Array.isArray(rawPages) ? rawPages : rawPages && typeof rawPages === "object" ? Object.values(rawPages) : [];
     searchCache.set(cacheKey, pages);
     return pages;
   }
