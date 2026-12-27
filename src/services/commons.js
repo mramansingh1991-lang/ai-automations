@@ -40,6 +40,9 @@ function searchVariants(query) {
   if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
     variants.push("sunset time lapse", "city skyline time lapse", "clouds at sunset");
   }
+  if (/game|gaming|controller|console|playstation/i.test(lower)) {
+    variants.push("people playing video games", "person using computer", "hands typing on keyboard");
+  }
   if (/airplane|aircraft|plane|cockpit|flight|runway|pilot/i.test(lower)) {
     variants.push("airplane taking off", "aircraft flying", "airport runway takeoff");
   }
@@ -63,6 +66,7 @@ function searchVariants(query) {
     variants.push("nature time lapse", "clouds landscape time lapse");
   }
 
+  variants.push("people", "city", "nature");
   return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 7);
 }
 
@@ -83,7 +87,7 @@ async function searchScene(query, usedTitles) {
     });
     const response = await fetch(`${API_URL}?${params}`, {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-      signal: AbortSignal.timeout(30000)
+      signal: AbortSignal.timeout(12000)
     });
     if (!response.ok) {
       failures.push(`${variant}: HTTP ${response.status}`);
