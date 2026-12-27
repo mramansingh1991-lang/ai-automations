@@ -7,7 +7,7 @@ import { env } from "./config/env.js";
 import { channels } from "./config/channels.js";
 import { evaluateAssetRights } from "./policy/rights.js";
 import { generateShortScripts } from "./services/ai.js";
-import { runDailyPrivateDraftPipeline } from "./services/pipeline.js";
+import { runDailyPrivateDraftPipeline, runDailyPublicShortPipeline } from "./services/pipeline.js";
 import { createYouTubeAuthorizationRequest, exchangeYouTubeCode, getIndiaPopularVideos, youtubeOAuthConfigured } from "./services/youtube.js";
 
 const logger = pino({ level: env.LOG_LEVEL });
@@ -159,7 +159,7 @@ app.get("/auth/youtube/callback", async (req, res) => {
   }
 });
 
-async function startDailyPrivateDraftJob(req, res) {
+async function startDailyJob(req, res, privacyStatus = "private") {
   const count = req.body?.count ?? 5;
   const allowedCategories = ["romantic", "information", "ai", "kids", "random"];
   const categories = Array.isArray(req.body?.categories) ? req.body.categories.slice(0, 5) : [];
@@ -171,7 +171,8 @@ async function startDailyPrivateDraftJob(req, res) {
   }
   const required = ["GEMINI_API_KEY", "YOUTUBE_API_KEY", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REDIRECT_URI", "YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CHANNEL_ID"];
   const missing = required.filter((key) => !env[key]);
-  if (env.PUBLISHING_ENABLED) return res.status(409).json({ error: "Private-draft pipeline is locked while public publishing is enabled." });
+  if (privacyStatus === "private" && env.PUBLISHING_ENABLED) return res.status(409).json({ error: "Private-draft pipeline is locked while public publishing is enabled." });
+  if (privacyStatus === "public" && !env.PUBLISHING_ENABLED) return res.status(409).json({ error: "Public publishing is disabled. Enable it only after verifying YouTube channel and content safeguards." });
   if (missing.length) return res.status(503).json({ error: "Pipeline credentials are incomplete.", missing });
   if (activeDailyJobId) return res.status(409).json({ error: "A daily pipeline is already running.", jobId: activeDailyJobId });
   const jobId = randomUUID();
@@ -183,11 +184,14 @@ async function startDailyPrivateDraftJob(req, res) {
     job.status = "running";
     job.startedAt = new Date().toISOString();
     try {
-      const result = await runDailyPrivateDraftPipeline({ count, categories });
+      const result = privacyStatus === "public"
+        ? await runDailyPublicShortPipeline({ count, categories })
+        : await runDailyPrivateDraftPipeline({ count, categories });
       job.result = result;
-      job.status = result.uploadedPrivateCount === count && result.failedCount === 0 ? "succeeded" : "partial";
+      const uploadedCount = privacyStatus === "public" ? result.uploadedPublicCount : result.uploadedPrivateCount;
+      job.status = uploadedCount === count && result.failedCount === 0 ? "succeeded" : "partial";
       job.finishedAt = new Date().toISOString();
-      logger.info({ jobId, uploadedPrivateCount: result.uploadedPrivateCount, failedCount: result.failedCount }, "Daily private-draft pipeline finished");
+      logger.info({ jobId, privacyStatus, uploadedPrivateCount: result.uploadedPrivateCount, uploadedPublicCount: result.uploadedPublicCount, failedCount: result.failedCount }, "Daily Shorts pipeline finished");
     } catch (error) {
       job.status = "failed";
       job.error = String(error?.message || "Pipeline failed").slice(0, 500);
@@ -204,7 +208,8 @@ async function startDailyPrivateDraftJob(req, res) {
   });
 }
 
-app.post("/api/jobs/daily-private-drafts", requireAutomationToken, startDailyPrivateDraftJob);
+app.post("/api/jobs/daily-private-drafts", requireAutomationToken, (req, res) => startDailyJob(req, res, "private"));
+app.post("/api/jobs/daily-public-shorts", requireAutomationToken, (req, res) => startDailyJob(req, res, "public"));
 
 app.post("/api/jobs/daily-private-drafts/github-actions", async (req, res) => {
   try {
@@ -214,7 +219,19 @@ app.post("/api/jobs/daily-private-drafts/github-actions", async (req, res) => {
     logger.warn({ message: error.message }, "GitHub Actions authorization rejected");
     return res.status(401).json({ error: "Unauthorized GitHub Actions request" });
   }
-  return startDailyPrivateDraftJob(req, res);
+  return startDailyJob(req, res, "private");
+});
+
+
+app.post("/api/jobs/daily-public-shorts/github-actions", async (req, res) => {
+  try {
+    const { verifyGitHubActionsToken } = await import("./services/github-oidc.js");
+    await verifyGitHubActionsToken(req.get("authorization"));
+  } catch (error) {
+    logger.warn({ message: error.message }, "GitHub Actions public Shorts authorization rejected");
+    return res.status(401).json({ error: "Unauthorized GitHub Actions request" });
+  }
+  return startDailyJob(req, res, "public");
 });
 
 async function readDailyPrivateDraftJob(req, res) {
@@ -225,12 +242,25 @@ async function readDailyPrivateDraftJob(req, res) {
 
 app.get("/api/jobs/daily-private-drafts/:jobId", requireAutomationToken, readDailyPrivateDraftJob);
 
+app.get("/api/jobs/daily-public-shorts/:jobId", requireAutomationToken, readDailyPrivateDraftJob);
+
 app.get("/api/jobs/daily-private-drafts/:jobId/github-actions", async (req, res) => {
   try {
     const { verifyGitHubActionsToken } = await import("./services/github-oidc.js");
     await verifyGitHubActionsToken(req.get("authorization"));
   } catch (error) {
     logger.warn({ message: error.message }, "GitHub Actions status authorization rejected");
+    return res.status(401).json({ error: "Unauthorized GitHub Actions request" });
+  }
+  return readDailyPrivateDraftJob(req, res);
+});
+
+app.get("/api/jobs/daily-public-shorts/:jobId/github-actions", async (req, res) => {
+  try {
+    const { verifyGitHubActionsToken } = await import("./services/github-oidc.js");
+    await verifyGitHubActionsToken(req.get("authorization"));
+  } catch (error) {
+    logger.warn({ message: error.message }, "GitHub Actions public Shorts status authorization rejected");
     return res.status(401).json({ error: "Unauthorized GitHub Actions request" });
   }
   return readDailyPrivateDraftJob(req, res);
