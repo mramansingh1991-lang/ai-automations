@@ -61,7 +61,8 @@ async function runDailyPipeline({ count = 5, categories = [], privacyStatus = "p
   const leads = popular.filter((video) => video.title && video.url).sort((a, b) => b.views - a.views).slice(0, 3)
     .map((video) => ({ topicLead: video.title, sourceVideoUrl: video.url, channel: video.channelTitle, views: video.views }));
   if (!leads.length) throw new Error("No India YouTube popularity leads were returned");
-  const generated = await runStage("AI script generation", () => generateShortScripts(leads, count, categories));
+  const selectedCategories = Array.isArray(categories) ? categories.slice(0, count) : [];
+  const generated = await runStage("AI script generation", () => generateShortScripts(leads, count, selectedCategories));
   if (!Array.isArray(generated.scripts) || generated.scripts.length !== count) throw new Error("AI provider did not return the requested number of scripts");
 
   const results = [];
@@ -99,7 +100,7 @@ async function runDailyPipeline({ count = 5, categories = [], privacyStatus = "p
         ].filter(Boolean).join("\n"),
         tags: hashtags(script),
         privacyStatus,
-        madeForKids: categories[index] === "kids",
+        madeForKids: selectedCategories[index] === "kids",
         syntheticMedia: true
       }));
       await deleteUploadedJobWorkspace({ tempRoot: root, jobDirectory });
