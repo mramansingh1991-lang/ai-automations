@@ -37,8 +37,11 @@ function searchVariants(query) {
   if (terms.length > 2) variants.push(terms.slice(-2).join(" "));
 
   // Search broad, relevant B-roll terms when an exact scene has no Commons video.
-  if (/sunset|sunrise|rooftop|skyline|evening|dusk|night/i.test(lower)) {
+  if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
     variants.push("sunset time lapse", "city skyline time lapse", "clouds at sunset");
+  }
+  if (/night|marquee|theater|cinema|movie|concert|event/i.test(lower)) {
+    variants.push("city at night", "night city time lapse", "night street traffic");
   }
   if (/couple|romantic|love|date|people|family/i.test(lower)) {
     variants.push("people walking together", "people walking");
