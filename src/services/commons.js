@@ -40,6 +40,9 @@ function searchVariants(query) {
   if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
     variants.push("sunset time lapse", "city skyline time lapse", "clouds at sunset");
   }
+  if (/looking|sky|person|man|woman|actor|celebrity|film|movie|scene/i.test(lower)) {
+    variants.push("person looking up at sky", "people walking outdoors", "person silhouette under night sky");
+  }
   if (/night|marquee|theater|cinema|movie|concert|event/i.test(lower)) {
     variants.push("city at night", "night city time lapse", "night street traffic");
   }
