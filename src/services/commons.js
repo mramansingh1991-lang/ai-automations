@@ -34,33 +34,34 @@ function searchVariants(query) {
   const lower = clean.toLowerCase();
   const variants = [clean];
 
-  // One scene-specific fallback, then broad B-roll categories.
+  // Search the scene, then two short topic terms, then a broad fallback.
   if (/airplane|aircraft|plane|cockpit|flight|runway|pilot/i.test(lower)) {
-    variants.push("airplane taking off");
+    variants.push("airplane taking off", "airplane");
   } else if (/phone|scroll|social media|smartphone/i.test(lower)) {
-    variants.push("person using smartphone");
+    variants.push("person using smartphone", "mobile phone");
   } else if (/hand|touch|finger|gesture|close[- ]?up/i.test(lower)) {
-    variants.push("people holding hands");
+    variants.push("people holding hands", "hands");
   } else if (/game|gaming|controller|console|playstation/i.test(lower)) {
-    variants.push("people playing video games");
+    variants.push("people playing video games", "video game");
+  } else if (/cinema|movie|film|theater|screen|teaser/i.test(lower)) {
+    variants.push("cinema", "movie theater");
   } else if (/couple|romantic|love|date|family/i.test(lower)) {
-    variants.push("people walking together");
-  } else if (/night|marquee|theater|cinema|movie|concert|event/i.test(lower)) {
-    variants.push("city at night");
+    variants.push("people walking together", "couple");
+  } else if (/night|marquee|concert|event/i.test(lower)) {
+    variants.push("city at night", "night");
   } else if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
-    variants.push("sunset time lapse");
+    variants.push("sunset time lapse", "sky");
   } else if (/nature|forest|tree|landscape|mountain/i.test(lower)) {
-    variants.push("nature time lapse");
+    variants.push("nature time lapse", "forest");
   } else if (/traffic|street|road|city|urban/i.test(lower)) {
-    variants.push("city street time lapse");
-  } else if (/looking|sky|person|man|woman|actor|celebrity|film|scene/i.test(lower)) {
-    variants.push("people walking outdoors");
+    variants.push("city street", "traffic");
+  } else if (/looking|sky|person|man|woman|actor|celebrity|scene/i.test(lower)) {
+    variants.push("people walking outdoors", "people");
   }
 
-  variants.push("people", "city", "nature");
+  variants.push("people");
   return [...new Set(variants)].filter((item) => item.length >= 3).slice(0, 4);
 }
-
 const searchCache = new Map();
 let lastSearchAt = 0;
 
