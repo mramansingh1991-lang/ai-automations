@@ -77,7 +77,7 @@ jobs:
 
           // Allow the Render auto-deploy triggered by this workflow-file commit to finish
           // before submitting a non-idempotent job to the in-memory job queue.
-          await new Promise((resolve) => setTimeout(resolve, 45000));
+          await new Promise((resolve) => setTimeout(resolve, 60000));
 
           const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-public-shorts/github-actions`, {
             method: "POST",
