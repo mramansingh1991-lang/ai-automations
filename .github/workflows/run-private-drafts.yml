@@ -82,7 +82,7 @@ jobs:
           const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-public-shorts/github-actions`, {
             method: "POST",
             headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ count, categories: ["romantic", "information", "ai", "kids", "random"] }),
+            body: JSON.stringify({ count, categories: ["information"] }),
             signal: AbortSignal.timeout(90000)
           });
           const body = await response.text();
@@ -119,7 +119,7 @@ jobs:
             if (!response.ok) throw new Error(`Status check failed: HTTP ${response.status}: ${body}`);
             const job = JSON.parse(body);
             console.log(`Job status: ${job.status}`);
-            if (["succeeded", "partial", "failed"].includes(job.status)) {
+            if (["succeeded", "partial", "failed", "interrupted"].includes(job.status)) {
               console.log(JSON.stringify(job, null, 2));
               if (job.status !== "succeeded") process.exitCode = 1;
               process.exit();
