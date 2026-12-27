@@ -66,16 +66,21 @@ export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] 
   const results = [];
   for (let index = 0; index < generated.scripts.length; index += 1) {
     let jobDirectory;
+    let stage = "script validation";
     try {
       const script = validateScript(generated.scripts[index], index);
       jobDirectory = await mkdtemp(path.join(root, "failed-"));
       const audioPath = path.join(jobDirectory, "narration.wav");
       const videoPath = path.join(jobDirectory, "short.mp4");
-      await generateHindiNarration(script.scriptHindi, { outputPath: audioPath });
-      const clips = await fetchCommonsSceneClips(script.visualPlan, jobDirectory);
-      const rendered = await renderHindiShort({ audioPath, outputPath: videoPath, workspace: jobDirectory, title: script.title, hook: script.hook, clips });
+      stage = "Hindi text-to-speech";
+      await runStage(stage, () => generateHindiNarration(script.scriptHindi, { outputPath: audioPath }));
+      stage = "Wikimedia footage search/download";
+      const clips = await runStage(stage, () => fetchCommonsSceneClips(script.visualPlan, jobDirectory));
+      stage = "FFmpeg video rendering";
+      const rendered = await runStage(stage, () => renderHindiShort({ audioPath, outputPath: videoPath, workspace: jobDirectory, title: script.title, hook: script.hook, clips }));
       const credits = rendered.footageCredits.map((item) => `Video: ${item.title}${item.creator ? ` by ${item.creator}` : ""} — ${item.source} — ${item.license} (${item.pageUrl})${item.licenseUrl ? ` | License: ${item.licenseUrl}` : ""}`);
-      const uploaded = await uploadYouTubeVideo({
+      stage = "YouTube private upload";
+      const uploaded = await runStage(stage, () => uploadYouTubeVideo({
         filePath: videoPath,
         title: script.title,
         description: [
@@ -95,11 +100,11 @@ export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] 
         privacyStatus: "private",
         madeForKids: categories[index] === "kids",
         syntheticMedia: true
-      });
+      }));
       await deleteUploadedJobWorkspace({ tempRoot: root, jobDirectory });
       results.push({ index: index + 1, status: "uploaded_private", videoId: uploaded.videoId, url: uploaded.url, durationSeconds: rendered.durationSeconds, bytes: rendered.bytes, sceneCount: rendered.sceneCount, footageSource: "Wikimedia Commons", aiProvider: generated.provider });
     } catch (error) {
-      results.push({ index: index + 1, status: "failed", reason: error.message.slice(0, 300), retainedForRetry: Boolean(jobDirectory) });
+      results.push({ index: index + 1, status: "failed", stage, reason: String(error?.message || error).slice(0, 300), retainedForRetry: Boolean(jobDirectory) });
     }
   }
 
