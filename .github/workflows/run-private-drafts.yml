@@ -13,7 +13,7 @@ on:
         required: true
         default: 1
         type: number
-  # One-shot retry trigger: use generic stock-footage prompts and search fallbacks.
+  # One-shot retry trigger: use source-lead fallback and validation improvements.
   push:
     branches: [main]
     paths:
