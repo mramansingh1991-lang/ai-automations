@@ -69,3 +69,18 @@ npm start
 For a local private run, set provider credentials in your environment and run `PUBLISHING_ENABLED=false npm run daily`.
 
 Never commit API keys, OAuth client secrets, refresh tokens, automation tokens, passwords, or recovery codes.
+
+
+## Public Hindi Shorts pipeline
+
+The separate public pipeline is implemented and guarded by `PUBLISHING_ENABLED=true`.
+It refuses to publish while the flag is false; the private-draft pipeline refuses to run while it is true.
+
+- `POST /api/jobs/daily-public-shorts` — protected manual public-publishing endpoint
+- `POST /api/jobs/daily-public-shorts/github-actions` — GitHub Actions OIDC endpoint
+- `GET /api/jobs/daily-public-shorts/:jobId` — protected job status
+- `GET /api/jobs/daily-public-shorts/:jobId/github-actions` — GitHub Actions OIDC job status
+
+The scheduled GitHub Actions workflow is `.github/workflows/run-private-drafts.yml` and is configured for two five-video batches per day. It requires the workflow's explicit manual confirmation input for dispatches.
+
+Do not enable public publishing until the YouTube channel authorization is safely renewed and the channel ID is verified. A successful deploy does not mean any videos have been uploaded.
