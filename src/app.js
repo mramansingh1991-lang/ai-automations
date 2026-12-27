@@ -243,8 +243,8 @@ async function startDailyJob(req, res, privacyStatus = "private") {
   setImmediate(async () => {
     job.status = "running";
     job.startedAt = new Date().toISOString();
-    await persistDailyJob(job);
     try {
+      await persistDailyJob(job);
       const result = privacyStatus === "public"
         ? await runDailyPublicShortPipeline({ count, categories })
         : await runDailyPrivateDraftPipeline({ count, categories });

@@ -209,7 +209,7 @@ async function downloadClip(asset, outputPath) {
   }
   if (!response?.ok) throw new Error("Wikimedia Commons video download failed after retries");
   const declaredLength = Number(response.headers.get("content-length") || 0);
-  if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons video exceeds the 80 MB safety limit");
+  if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons video exceeds the 25 MB safety limit");
   await streamResponseToFile(response, outputPath, 10000, "Commons video");
   return {
     path: outputPath,
@@ -262,7 +262,7 @@ async function downloadImage(asset, outputPath) {
   });
   if (!response.ok) throw new Error(`Wikimedia image download failed (${response.status})`);
   const declaredLength = Number(response.headers.get("content-length") || 0);
-  if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons image exceeds the 80 MB safety limit");
+  if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons image exceeds the 25 MB safety limit");
   await streamResponseToFile(response, outputPath, 1000, "Commons image");
 }
 

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { access, readFile, writeFile } from "node:fs/promises";
+import { access, open, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const FONT_PATH = process.env.VIDEO_FONT_PATH || "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf";
@@ -95,10 +95,17 @@ export async function renderHindiShort({ audioPath, outputPath, workspace, title
   );
   await runFfmpeg(args);
 
-  const result = await readFile(outputPath);
-  if (result.length < 10000 || result.subarray(4, 8).toString() !== "ftyp") throw new Error("FFmpeg output is not a valid MP4 video");
+  const resultStat = await stat(outputPath);
+  const handle = await open(outputPath, "r");
+  const header = Buffer.alloc(8);
+  try {
+    await handle.read(header, 0, header.length, 0);
+  } finally {
+    await handle.close();
+  }
+  if (resultStat.size < 10000 || header.subarray(4, 8).toString() !== "ftyp") throw new Error("FFmpeg output is not a valid MP4 video");
   return {
-    outputPath, bytes: result.length, durationSeconds: Math.round(duration),
+    outputPath, bytes: resultStat.size, durationSeconds: Math.round(duration),
     width: 720, height: 1280, format: "mp4",
     visualSource: clips.some((clip) => clip.mediaType === "image-animated") ? "Wikimedia_Commons_mixed_media" : "Wikimedia_Commons_real_video",
     sceneCount: clips.length,

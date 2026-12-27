@@ -1,5 +1,4 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { openAsBlob, stat } from "node:fs/promises";
 import { env } from "../config/env.js";
 
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -144,7 +143,7 @@ export async function uploadYouTubeVideo({
   madeForKids = false,
   syntheticMedia = false
 }) {
-
+  const { stat, readFile } = await import("node:fs/promises");
   if (!filePath || typeof title !== "string" || !title.trim()) {
     throw new Error("A video file path and non-empty title are required");
   }
@@ -168,7 +167,7 @@ export async function uploadYouTubeVideo({
   }
   const details = await stat(filePath);
   if (!details.isFile() || details.size < 1024) throw new Error("Rendered video file is missing or too small");
-  const video = await openAsBlob(filePath, { type: "video/mp4" });
+  const video = await readFile(filePath);
   const accessToken = await refreshYouTubeAccessToken();
   const metadata = {
     snippet: {
@@ -190,7 +189,7 @@ export async function uploadYouTubeVideo({
       authorization: `Bearer ${accessToken}`,
       "content-type": "application/json; charset=UTF-8",
       "x-upload-content-type": "video/mp4",
-      "x-upload-content-length": String(video.size)
+      "x-upload-content-length": String(video.length)
     },
     body: JSON.stringify(metadata),
     signal: AbortSignal.timeout(30000)
@@ -245,49 +244,4 @@ export async function getYouTubeAuthorizedChannel() {
   const channel = data.items?.[0];
   if (!channel?.id) throw new Error("The authorized Google account has no YouTube channel");
   return { id: channel.id, title: channel.snippet?.title || "YouTube channel" };
-}
-
-
-export async function listRecentYouTubeUploads(maxResults = 10) {
-  const accessToken = await refreshYouTubeAccessToken();
-  const headers = { authorization: `Bearer ${accessToken}` };
-  const channelResponse = await fetch(`${YOUTUBE_API}/channels?part=id,snippet,contentDetails&mine=true`, {
-    headers,
-    signal: AbortSignal.timeout(20000)
-  });
-  const channelData = await channelResponse.json().catch(() => ({}));
-  if (!channelResponse.ok) throw new Error(channelData.error?.message || "Could not read the authorized YouTube channel");
-  const channel = channelData.items?.[0];
-  if (!channel?.id) throw new Error("The authorized Google account has no YouTube channel");
-  if (channel.id !== env.YOUTUBE_CHANNEL_ID) throw new Error("The authorized YouTube channel does not match YOUTUBE_CHANNEL_ID");
-  const uploadsPlaylistId = channel.contentDetails?.relatedPlaylists?.uploads;
-  if (!uploadsPlaylistId) throw new Error("The channel uploads playlist could not be found");
-
-  const playlistUrl = new URL(`${YOUTUBE_API}/playlistItems`);
-  playlistUrl.search = new URLSearchParams({
-    part: "snippet,contentDetails",
-    playlistId: uploadsPlaylistId,
-    maxResults: String(Math.max(1, Math.min(20, Number(maxResults) || 10)))
-  }).toString();
-  const playlistResponse = await fetch(playlistUrl, { headers, signal: AbortSignal.timeout(20000) });
-  const playlistData = await playlistResponse.json().catch(() => ({}));
-  if (!playlistResponse.ok) throw new Error(playlistData.error?.message || "Could not read recent YouTube uploads");
-  const ids = (playlistData.items || []).map((item) => item.contentDetails?.videoId).filter(Boolean);
-  if (!ids.length) return { channel: { id: channel.id, title: channel.snippet?.title || "YouTube channel" }, videos: [] };
-
-  const videosUrl = new URL(`${YOUTUBE_API}/videos`);
-  videosUrl.search = new URLSearchParams({ part: "snippet,status", id: ids.join(",") }).toString();
-  const videosResponse = await fetch(videosUrl, { headers, signal: AbortSignal.timeout(20000) });
-  const videosData = await videosResponse.json().catch(() => ({}));
-  if (!videosResponse.ok) throw new Error(videosData.error?.message || "Could not read YouTube video statuses");
-  return {
-    channel: { id: channel.id, title: channel.snippet?.title || "YouTube channel" },
-    videos: (videosData.items || []).map((video) => ({
-      id: video.id,
-      title: video.snippet?.title || "",
-      publishedAt: video.snippet?.publishedAt || null,
-      privacyStatus: video.status?.privacyStatus || "unknown",
-      url: `https://www.youtube.com/shorts/${video.id}`
-    }))
-  };
 }

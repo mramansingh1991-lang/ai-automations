@@ -6,10 +6,7 @@ const EXPECTED_REPOSITORY = "mramansingh1991-lang/ai-automations";
 const EXPECTED_REF = "refs/heads/main";
 const EXPECTED_OWNER_ID = "287273652";
 const EXPECTED_REPOSITORY_ID = "1476513344";
-const EXPECTED_WORKFLOWS = new Set([
-  "mramansingh1991-lang/ai-automations/.github/workflows/run-private-drafts.yml@refs/heads/main",
-  "mramansingh1991-lang/ai-automations/.github/workflows/check-youtube-uploads.yml@refs/heads/main"
-]);
+const EXPECTED_WORKFLOW = "mramansingh1991-lang/ai-automations/.github/workflows/run-private-drafts.yml@refs/heads/main";
 
 let jwksCache;
 let jwksExpiresAt = 0;
@@ -28,7 +25,7 @@ function validateClaims(claims) {
   if (claims.repository !== EXPECTED_REPOSITORY) throw new Error("Unexpected repository");
   if (claims.ref !== EXPECTED_REF) throw new Error("Unexpected branch");
   if (!["workflow_dispatch", "schedule", "issue_comment", "push"].includes(claims.event_name)) throw new Error("Unsupported GitHub Actions event");
-  if (!EXPECTED_WORKFLOWS.has(claims.workflow_ref)) throw new Error("Unexpected workflow identity");
+  if (claims.workflow_ref !== EXPECTED_WORKFLOW) throw new Error("Unexpected workflow identity");
   if (String(claims.repository_owner_id) !== EXPECTED_OWNER_ID) throw new Error("Unexpected repository owner ID");
   if (String(claims.repository_id) !== EXPECTED_REPOSITORY_ID) throw new Error("Unexpected repository ID");
 }

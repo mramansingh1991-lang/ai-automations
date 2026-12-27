@@ -10,10 +10,14 @@ import { fetchCommonsSceneClips } from "./commons.js";
 import { cleanupExpiredFailedWorkspaces, deleteUploadedJobWorkspace } from "../privacy/retention.js";
 
 async function runStage(name, action) {
+  console.info(JSON.stringify({ event: "pipeline_stage_started", stage: name, at: new Date().toISOString() }));
   try {
-    return await action();
+    const result = await action();
+    console.info(JSON.stringify({ event: "pipeline_stage_completed", stage: name, at: new Date().toISOString() }));
+    return result;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
+    console.error(JSON.stringify({ event: "pipeline_stage_failed", stage: name, detail: detail.slice(0, 300) }));
     throw new Error(`${name}: ${detail}`, { cause: error });
   }
 }
