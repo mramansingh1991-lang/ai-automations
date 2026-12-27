@@ -16,6 +16,12 @@ on:
   # Secure alternative trigger: owner comments on the dedicated control issue.
   issue_comment:
     types: [created]
+  # One-shot deploy-triggered run: only commits explicitly marked [run-shorts].
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/run-private-drafts.yml
+      - src/services/pipeline.js
 
 permissions:
   contents: read
@@ -32,7 +38,8 @@ jobs:
       (github.event_name == 'issue_comment' &&
        github.event.issue.number == 2 &&
        github.event.comment.user.login == 'mramansingh1991-lang' &&
-       github.event.comment.body == '/publish-shorts RUN')
+       github.event.comment.body == '/publish-shorts RUN') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-shorts]'))
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -40,7 +47,7 @@ jobs:
         id: start
         env:
           API_BASE_URL: https://ai-media-automation-api.onrender.com
-          VIDEO_COUNT: ${{ github.event_name == 'issue_comment' && '1' || inputs.count || 5 }}
+          VIDEO_COUNT: ${{ (github.event_name == 'issue_comment' || github.event_name == 'push') && '1' || inputs.count || 1 }}
         run: |
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-public-shorts";
