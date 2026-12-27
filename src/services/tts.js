@@ -35,42 +35,6 @@ function extractAudioParts(response) {
   }));
 }
 
-async function generateCloudHindiNarration(text, outputPath) {
-  const apiKey = env.GOOGLE_CLOUD_TTS_API_KEY || env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("No Google API key is configured for Cloud TTS fallback");
-
-  const response = await fetch(
-    `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        input: { text: text.trim() },
-        voice: { languageCode: "hi-IN", name: "hi-IN-Neural2-A" },
-        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000, speakingRate: 1.0 }
-      }),
-      signal: AbortSignal.timeout(90000)
-    }
-  );
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.audioContent) {
-    throw new Error(payload.error?.message || `Google Cloud TTS fallback failed (${response.status}); enable the Cloud Text-to-Speech API and billing, or configure GOOGLE_CLOUD_TTS_API_KEY`);
-  }
-
-  const audio = Buffer.from(payload.audioContent, "base64");
-  if (audio.length < 2048 || audio.subarray(0, 4).toString() !== "RIFF") {
-    throw new Error("Google Cloud TTS returned invalid LINEAR16/WAV audio");
-  }
-  await writeFile(outputPath, audio, { flag: "wx" });
-  return {
-    outputPath,
-    mimeType: "audio/wav",
-    bytes: audio.length,
-    sampleRate: 24000,
-    voice: "hi-IN-Neural2-A",
-    provider: "google-cloud-tts"
-  };
-}
 
 /**
  * Generate Hindi narration with Gemini TTS and save it into a job's temporary
@@ -86,60 +50,68 @@ export async function generateHindiNarration(text, { outputPath, voice = env.GEM
     throw new Error("A temporary outputPath is required");
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_TTS_MODEL)}:generateContent`;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: `Read this Hindi narration naturally and clearly. Do not add, omit, or translate words.\n\n${text.trim()}` }] }],
-      generationConfig: {
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          languageCode: "hi-IN",
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }
+  const models = [...new Set([
+    env.GEMINI_TTS_MODEL,
+    "gemini-3.8-flash-lite-tts",
+    "gemini-3.8-flash-tts"
+  ].filter(Boolean))];
+  const quotaFailures = [];
+
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `Read this Hindi narration naturally and clearly. Do not add, omit, or translate words.\\n\\n${text.trim()}` }] }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            languageCode: "hi-IN",
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }
+          }
         }
-      }
-    }),
-    signal: AbortSignal.timeout(90000)
-  });
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
 
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = payload.error?.message || `Gemini TTS failed (${response.status})`;
-    if (response.status === 429 || /quota exceeded|resource exhausted/i.test(message)) {
-      try {
-        return await generateCloudHindiNarration(text, outputPath);
-      } catch (fallbackError) {
-        throw new Error(`Gemini TTS quota exhausted. Cloud TTS fallback: ${String(fallbackError?.message || fallbackError)}`);
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = payload.error?.message || `Gemini TTS failed (${response.status})`;
+      if (response.status === 429 || response.status === 404 || /quota exceeded|resource exhausted|model.*not found/i.test(message)) {
+        quotaFailures.push(`${model}: ${message}`);
+        continue;
       }
+      throw new Error(`${model}: ${message}`);
     }
-    throw new Error(message);
+
+    const audioParts = extractAudioParts(payload);
+    if (!audioParts.length) {
+      const reason = payload.promptFeedback?.blockReason || payload.candidates?.[0]?.finishReason || "no audio returned";
+      throw new Error(`${model} did not return audio: ${reason}`);
+    }
+
+    const mimeType = audioParts[0].mimeType.toLowerCase();
+    if (audioParts.some((part) => part.mimeType.toLowerCase() !== mimeType)) {
+      throw new Error("Gemini TTS returned inconsistent audio formats");
+    }
+    const rawAudio = Buffer.concat(audioParts.map((part) => part.data));
+    const sampleRate = Number(mimeType.match(/rate=(\\d+)/)?.[1] || DEFAULT_SAMPLE_RATE);
+    const audio = mimeType.includes("wav") || rawAudio.subarray(0, 4).toString() === "RIFF"
+      ? rawAudio
+      : pcmToWav(rawAudio, sampleRate);
+
+    if (audio.length < 2048) throw new Error("Gemini TTS audio is unexpectedly short");
+    await writeFile(outputPath, audio, { flag: "wx" });
+    return {
+      outputPath,
+      mimeType: "audio/wav",
+      bytes: audio.length,
+      sampleRate,
+      voice,
+      provider: `gemini:${model}`
+    };
   }
 
-  const audioParts = extractAudioParts(payload);
-  if (!audioParts.length) {
-    const reason = payload.promptFeedback?.blockReason || payload.candidates?.[0]?.finishReason || "no audio returned";
-    throw new Error(`Gemini TTS did not return audio: ${reason}`);
-  }
-
-  const mimeType = audioParts[0].mimeType.toLowerCase();
-  if (audioParts.some((part) => part.mimeType.toLowerCase() !== mimeType)) {
-    throw new Error("Gemini TTS returned inconsistent audio formats");
-  }
-  const rawAudio = Buffer.concat(audioParts.map((part) => part.data));
-  const sampleRate = Number(mimeType.match(/rate=(\d+)/)?.[1] || DEFAULT_SAMPLE_RATE);
-  const audio = mimeType.includes("wav") || rawAudio.subarray(0, 4).toString() === "RIFF"
-    ? rawAudio
-    : pcmToWav(rawAudio, sampleRate);
-
-  if (audio.length < 2048) throw new Error("Gemini TTS audio is unexpectedly short");
-  await writeFile(outputPath, audio, { flag: "wx" });
-  return {
-    outputPath,
-    mimeType: "audio/wav",
-    bytes: audio.length,
-    sampleRate,
-    voice,
-    provider: "gemini"
-  };
+  throw new Error(`Gemini TTS quota or model access failed for all fallback models: ${quotaFailures.join(" | ")}. Configure Google Cloud service-account OAuth or a licensed Hindi TTS provider before retrying.`);
 }
