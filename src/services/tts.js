@@ -63,7 +63,7 @@ export async function generateHindiNarration(text, { outputPath, voice = env.GEM
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: `Read this Hindi narration naturally and clearly. Do not add, omit, or translate words.\\n\\n${text.trim()}` }] }],
+        contents: [{ parts: [{ text: `Read this Hindi narration naturally and clearly. Do not add, omit, or translate words.\n\n${text.trim()}` }] }],
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: {
@@ -96,7 +96,7 @@ export async function generateHindiNarration(text, { outputPath, voice = env.GEM
       throw new Error("Gemini TTS returned inconsistent audio formats");
     }
     const rawAudio = Buffer.concat(audioParts.map((part) => part.data));
-    const sampleRate = Number(mimeType.match(/rate=(\\d+)/)?.[1] || DEFAULT_SAMPLE_RATE);
+    const sampleRate = Number(mimeType.match(/rate=(\d+)/)?.[1] || DEFAULT_SAMPLE_RATE);
     const audio = mimeType.includes("wav") || rawAudio.subarray(0, 4).toString() === "RIFF"
       ? rawAudio
       : pcmToWav(rawAudio, sampleRate);
