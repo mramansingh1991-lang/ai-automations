@@ -53,7 +53,9 @@ export async function generateHindiNarration(text, { outputPath, voice = env.GEM
   const models = [...new Set([
     env.GEMINI_TTS_MODEL,
     "gemini-3.8-flash-lite-tts",
-    "gemini-3.8-flash-tts"
+    "gemini-3.8-flash-tts",
+    "gemini-2.5-flash-tts",
+    "gemini-2.5-pro-tts"
   ].filter(Boolean))];
   const quotaFailures = [];
 
