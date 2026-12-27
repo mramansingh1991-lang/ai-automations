@@ -1,7 +1,7 @@
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 
 const ISSUER = "https://token.actions.githubusercontent.com";
-const AUDIENCE = "ai-media-automation-private-drafts";
+const AUDIENCE = "ai-media-automation-public-shorts";
 const EXPECTED_REPOSITORY = "mramansingh1991-lang/ai-automations";
 const EXPECTED_REF = "refs/heads/main";
 const EXPECTED_OWNER_ID = "287273652";

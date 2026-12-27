@@ -42,11 +42,12 @@ function hashtags(script) {
     : [];
 }
 
-export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] } = {}) {
+async function runDailyPipeline({ count = 5, categories = [], privacyStatus = "private" } = {}) {
   if (!Number.isInteger(count) || count < 1 || count > 5) throw new Error("Daily pipeline count must be between 1 and 5");
   if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is required for Hindi narration");
   if (!env.YOUTUBE_REFRESH_TOKEN || !env.YOUTUBE_CHANNEL_ID) throw new Error("YouTube private-draft credentials are incomplete");
-  if (env.PUBLISHING_ENABLED) throw new Error("This private-draft pipeline refuses to run while public publishing is enabled");
+  if (privacyStatus === "private" && env.PUBLISHING_ENABLED) throw new Error("Private-draft pipeline is locked while public publishing is enabled");
+  if (privacyStatus === "public" && !env.PUBLISHING_ENABLED) throw new Error("Public publishing is disabled; set PUBLISHING_ENABLED=true only after verifying channel authorization and content policy");
 
   const root = path.resolve(process.env.MEDIA_TEMP_ROOT || path.join(os.tmpdir(), "ai-media-automation"));
   await mkdir(root, { recursive: true });
@@ -79,7 +80,7 @@ export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] 
       stage = "FFmpeg video rendering";
       const rendered = await runStage(stage, () => renderHindiShort({ audioPath, outputPath: videoPath, workspace: jobDirectory, title: script.title, hook: script.hook, clips }));
       const credits = rendered.footageCredits.map((item) => `Video: ${item.title}${item.creator ? ` by ${item.creator}` : ""} — ${item.source} — ${item.license} (${item.pageUrl})${item.licenseUrl ? ` | License: ${item.licenseUrl}` : ""}`);
-      stage = "YouTube private upload";
+      stage = `YouTube ${privacyStatus} upload`;
       const uploaded = await runStage(stage, () => uploadYouTubeVideo({
         filePath: videoPath,
         title: script.title,
@@ -97,12 +98,12 @@ export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] 
           hashtags(script).map((tag) => "#" + tag).join(" ")
         ].filter(Boolean).join("\n"),
         tags: hashtags(script),
-        privacyStatus: "private",
+        privacyStatus,
         madeForKids: categories[index] === "kids",
         syntheticMedia: true
       }));
       await deleteUploadedJobWorkspace({ tempRoot: root, jobDirectory });
-      results.push({ index: index + 1, status: "uploaded_private", videoId: uploaded.videoId, url: uploaded.url, durationSeconds: rendered.durationSeconds, bytes: rendered.bytes, sceneCount: rendered.sceneCount, footageSource: "Wikimedia Commons", aiProvider: generated.provider });
+      results.push({ index: index + 1, status: `uploaded_${privacyStatus}`, videoId: uploaded.videoId, url: uploaded.url, durationSeconds: rendered.durationSeconds, bytes: rendered.bytes, sceneCount: rendered.sceneCount, footageSource: "Wikimedia Commons", aiProvider: generated.provider });
     } catch (error) {
       results.push({ index: index + 1, status: "failed", stage, reason: String(error?.message || error).slice(0, 300), retainedForRetry: Boolean(jobDirectory) });
     }
@@ -113,8 +114,20 @@ export async function runDailyPrivateDraftPipeline({ count = 5, categories = [] 
     automationChannelId: "hindi-lab", youtubeChannel: connectedChannel,
     requestedCount: count,
     uploadedPrivateCount: results.filter((item) => item.status === "uploaded_private").length,
+    uploadedPublicCount: results.filter((item) => item.status === "uploaded_public").length,
     failedCount: results.filter((item) => item.status === "failed").length,
-    results, publicPublishing: false,
-    note: "Private drafts only. Every successful video contains five real moving-footage scenes from Wikimedia Commons with reusable-license metadata and attribution. Review factual claims, footage relevance and narration in YouTube Studio before manually publishing."
+    results, publicPublishing: privacyStatus === "public", privacyStatus,
+    note: privacyStatus === "public"
+      ? "Public Shorts were uploaded automatically. Monitor factual accuracy, audience feedback, copyright claims and channel status."
+      : "Private drafts only. Every successful video contains five real moving-footage scenes from Wikimedia Commons with reusable-license metadata and attribution. Review factual claims, footage relevance and narration in YouTube Studio before manually publishing."
   };
+}
+
+
+export function runDailyPrivateDraftPipeline(options = {}) {
+  return runDailyPipeline({ ...options, privacyStatus: "private" });
+}
+
+export function runDailyPublicShortPipeline(options = {}) {
+  return runDailyPipeline({ ...options, privacyStatus: "public" });
 }
