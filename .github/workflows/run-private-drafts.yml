@@ -91,7 +91,7 @@ jobs:
           if (!response.ok) throw new Error(`API rejected job: HTTP ${response.status}: ${body}`);
           const job = JSON.parse(body);
           if (!job.jobId) throw new Error("API did not return a job ID");
-          await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}\\n`));
+          await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}\n`));
           console.log(`Started public Shorts job: ${job.jobId}`);
           NODE
 
@@ -102,7 +102,9 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-public-shorts";
-          const deadline = Date.now() + 230 * 60 * 1000;
+          const jobId = (process.env.JOB_ID || "").trim();
+if (!jobId) throw new Error("Missing job ID output from start step");
+const deadline = Date.now() + 230 * 60 * 1000;
           while (Date.now() < deadline) {
             const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
             oidcUrl.searchParams.set("audience", audience);
@@ -111,7 +113,7 @@ jobs:
             });
             if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
             const { value: oidcToken } = await oidcResponse.json();
-            const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-public-shorts/${process.env.JOB_ID}/github-actions`, {
+            const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-public-shorts/${jobId}/github-actions`, {
               headers: { Authorization: `Bearer ${oidcToken}` },
               signal: AbortSignal.timeout(30000)
             });
