@@ -56,6 +56,31 @@ jobs:
           if (!Number.isInteger(count) || count < 1 || count > 5) {
             throw new Error("Video count must be an integer from 1 to 5");
           }
+          // Wake Render's free instance before sending the non-idempotent job-creation POST.
+          // A proxy-generated 502 during cold start never reaches Express.
+          let healthy = false;
+          for (let attempt = 1; attempt <= 18; attempt++) {
+            try {
+              const health = await fetch(`${process.env.API_BASE_URL}/health`, {
+                signal: AbortSignal.timeout(10000),
+                headers: { "Cache-Control": "no-cache" }
+              });
+              if (health.ok) {
+                healthy = true;
+                console.log(`Render API is healthy (attempt ${attempt})`);
+                break;
+              }
+              console.log(`Render health check returned HTTP ${health.status} (attempt ${attempt}/18)`);
+            } catch (error) {
+              console.log(`Render is waking up (attempt ${attempt}/18): ${error.message}`);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 10000));
+          }
+          if (!healthy) throw new Error("Render API did not become healthy after 3 minutes; job was not submitted.");
+
+          // Give the instance a moment to settle after its health check succeeds.
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+
           const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-public-shorts/github-actions`, {
             method: "POST",
             headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
