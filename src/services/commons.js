@@ -40,6 +40,9 @@ function searchVariants(query) {
   if (/sunset|sunrise|rooftop|skyline|evening|dusk/i.test(lower)) {
     variants.push("sunset time lapse", "city skyline time lapse", "clouds at sunset");
   }
+  if (/hand|touch|finger|gesture|close[- ]?up/i.test(lower)) {
+    variants.push("people holding hands", "hands working close up", "hands holding object close up");
+  }
   if (/looking|sky|person|man|woman|actor|celebrity|film|movie|scene/i.test(lower)) {
     variants.push("person looking up at sky", "people walking outdoors", "person silhouette under night sky");
   }
