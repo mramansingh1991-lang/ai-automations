@@ -13,9 +13,6 @@ on:
         required: true
         default: 1
         type: number
-  # Secure alternative trigger: owner comments on the dedicated control issue.
-  issue_comment:
-    types: [created]
   # One-shot deploy-triggered run: only commits explicitly marked [run-shorts].
   push:
     branches: [main]
@@ -32,6 +29,7 @@ concurrency:
 
 jobs:
   publish-public-shorts:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'RUN')
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -102,8 +100,8 @@ jobs:
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-public-shorts";
           const jobId = (process.env.JOB_ID || "").trim();
-if (!jobId) throw new Error("Missing job ID output from start step");
-const deadline = Date.now() + 230 * 60 * 1000;
+          if (!jobId) throw new Error("Missing job ID output from start step");
+          const deadline = Date.now() + 230 * 60 * 1000;
           while (Date.now() < deadline) {
             const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
             oidcUrl.searchParams.set("audience", audience);
