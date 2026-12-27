@@ -13,7 +13,7 @@ on:
         required: true
         default: 1
         type: number
-  # One-shot retry trigger: use topic-keyword fallback searches.
+  # One-shot retry trigger: use documented Hindi Cloud TTS fallback if Gemini quota is exhausted.
   push:
     branches: [main]
     paths:
