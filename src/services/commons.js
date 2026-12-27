@@ -1,4 +1,5 @@
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 
 const API_URL = "https://commons.wikimedia.org/w/api.php";
@@ -197,6 +198,69 @@ async function downloadClip(asset, outputPath) {
   };
 }
 
+async function searchImageScene(query, usedTitles) {
+  const failures = [];
+  for (const variant of searchVariants(query)) {
+    const params = new URLSearchParams({
+      action: "query", generator: "search", gsrsearch: variant.slice(0, 100),
+      gsrnamespace: "6", gsrlimit: "50", prop: "imageinfo",
+      iiprop: "url|mime|size|extmetadata", iiurlwidth: "1080",
+      format: "json", formatversion: "2"
+    });
+    const pages = await fetchSearchPages(params, variant, failures);
+    for (const page of pages) {
+      const info = page.imageinfo?.[0];
+      const metadata = info?.extmetadata || {};
+      const license = plainText(metadata.LicenseShortName?.value);
+      if (!info || !["image/jpeg", "image/png", "image/webp"].includes(String(info.mime).toLowerCase()) ||
+          !safeMediaUrl(info.url) || Number(info.size) > MAX_DOWNLOAD_BYTES ||
+          Number(info.width) < 480 || Number(info.height) < 480 ||
+          usedTitles.has(page.title) || !isReusableCommonsLicense(license)) continue;
+      const pageUrl = info.descriptionurl;
+      if (!pageUrl || !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(pageUrl)) continue;
+      return {
+        title: plainText(page.title.replace(/^File:/, "")),
+        creator: plainText(metadata.Artist?.value || metadata.Credit?.value || ""),
+        license, licenseUrl: /^https:\/\//i.test(plainText(metadata.LicenseUrl?.value)) ? plainText(metadata.LicenseUrl?.value) : "",
+        pageUrl, url: info.url, mime: info.mime, size: Number(info.size) || 0
+      };
+    }
+    failures.push(`${variant}: no reusable image among ${pages.length} results`);
+  }
+  throw new Error(`No reusable still image found for scene: ${query}. Tried: ${failures.join("; ")}`);
+}
+
+async function downloadImage(asset, outputPath) {
+  const response = await fetch(asset.url, {
+    headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!response.ok) throw new Error(`Wikimedia image download failed (${response.status})`);
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > MAX_DOWNLOAD_BYTES) throw new Error("Commons image exceeds the 80 MB safety limit");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length < 1000 || bytes.length > MAX_DOWNLOAD_BYTES) throw new Error("Commons returned an empty or oversized image");
+  await writeFile(outputPath, bytes, { flag: "wx" });
+}
+
+function createMotionClip(imagePath, outputPath) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      "-hide_banner", "-loglevel", "error", "-y",
+      "-loop", "1", "-framerate", "30", "-i", imagePath,
+      "-t", "5",
+      "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.001,1.06)':d=150:s=1080x1920:fps=30,format=yuv420p",
+      "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+      "-pix_fmt", "yuv420p", "-movflags", "+faststart", outputPath
+    ];
+    const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000); });
+    child.once("error", (error) => reject(new Error(`FFmpeg image animation could not start: ${error.message}`)));
+    child.once("close", (code) => code === 0 ? resolve() : reject(new Error(`FFmpeg image animation failed (${code}): ${stderr.slice(-1200)}`)));
+  });
+}
+
 export async function fetchCommonsSceneClips(visualPlan, workspace) {
   if (!Array.isArray(visualPlan) || visualPlan.length !== MAX_CLIPS) {
     throw new Error(`Exactly ${MAX_CLIPS} scene searches are required for a footage-based Short`);
@@ -208,11 +272,29 @@ export async function fetchCommonsSceneClips(visualPlan, workspace) {
     if (!scene || typeof scene.query !== "string" || scene.query.trim().length < 3) {
       throw new Error(`Visual scene ${index + 1} has no usable footage search query`);
     }
-    const asset = await searchScene(scene.query.trim(), usedTitles);
-    usedTitles.add(`File:${asset.title}`);
-    const extension = asset.mime === "video/mp4" ? "mp4" : asset.mime === "video/ogg" ? "ogv" : "webm";
-    const outputPath = path.join(workspace, `scene-${index + 1}.${extension}`);
-    const clip = await downloadClip(asset, outputPath);
+    let clip;
+    try {
+      const asset = await searchScene(scene.query.trim(), usedTitles);
+      usedTitles.add(`File:${asset.title}`);
+      const extension = asset.mime === "video/mp4" ? "mp4" : asset.mime === "video/ogg" ? "ogv" : "webm";
+      const outputPath = path.join(workspace, `scene-${index + 1}.${extension}`);
+      clip = await downloadClip(asset, outputPath);
+      clip.mediaType = "video";
+    } catch (videoError) {
+      const asset = await searchImageScene(scene.query.trim(), usedTitles);
+      usedTitles.add(`File:${asset.title}`);
+      const imageExtension = asset.mime === "image/png" ? "png" : asset.mime === "image/webp" ? "webp" : "jpg";
+      const imagePath = path.join(workspace, `scene-${index + 1}-source.${imageExtension}`);
+      await downloadImage(asset, imagePath);
+      const outputPath = path.join(workspace, `scene-${index + 1}-motion.mp4`);
+      await createMotionClip(imagePath, outputPath);
+      clip = {
+        path: outputPath, title: asset.title, creator: asset.creator, pageUrl: asset.pageUrl,
+        source: "Wikimedia Commons image animated with pan/zoom", license: asset.license,
+        licenseUrl: asset.licenseUrl, duration: 5, mediaType: "image-animated",
+        originalVideoSearchError: String(videoError?.message || videoError).slice(0, 180)
+      };
+    }
     clips.push({ ...clip, caption: typeof scene.caption === "string" ? scene.caption : "" });
   }
   return clips;
