@@ -54,7 +54,7 @@ jobs:
           const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/github-actions`, {
             method: "POST",
             headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ count }),
+            body: JSON.stringify({ count, categories: ["romantic", "information", "ai", "kids", "random"] }),
             signal: AbortSignal.timeout(90000)
           });
           const body = await response.text();

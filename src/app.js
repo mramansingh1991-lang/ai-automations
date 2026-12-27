@@ -161,6 +161,11 @@ app.get("/auth/youtube/callback", async (req, res) => {
 
 async function startDailyPrivateDraftJob(req, res) {
   const count = req.body?.count ?? 5;
+  const allowedCategories = ["romantic", "information", "ai", "kids", "random"];
+  const categories = Array.isArray(req.body?.categories) ? req.body.categories.slice(0, 5) : [];
+  if (categories.some((c) => !allowedCategories.includes(c))) {
+    return res.status(400).json({ error: "categories must be from romantic, information, ai, kids, random" });
+  }
   if (!Number.isInteger(count) || count < 1 || count > 5) {
     return res.status(400).json({ error: "count must be an integer between 1 and 5" });
   }
@@ -178,7 +183,7 @@ async function startDailyPrivateDraftJob(req, res) {
     job.status = "running";
     job.startedAt = new Date().toISOString();
     try {
-      const result = await runDailyPrivateDraftPipeline({ count });
+      const result = await runDailyPrivateDraftPipeline({ count, categories });
       job.result = result;
       job.status = result.uploadedPrivateCount === count && result.failedCount === 0 ? "succeeded" : "partial";
       job.finishedAt = new Date().toISOString();
