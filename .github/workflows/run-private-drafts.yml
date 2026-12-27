@@ -91,7 +91,7 @@ jobs:
           if (!response.ok) throw new Error(`API rejected job: HTTP ${response.status}: ${body}`);
           const job = JSON.parse(body);
           if (!job.jobId) throw new Error("API did not return a job ID");
-          await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}\n`));
+          await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}` + String.fromCharCode(10)));
           console.log(`Started public Shorts job: ${job.jobId}`);
           NODE
 
