@@ -1,4 +1,4 @@
-name: Run Private Drafts
+name: Publish Original Hindi Shorts
 
 on:
   schedule:
@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type RUN to start private-draft generation"
+        description: "Type RUN to start public Shorts publishing"
         required: true
         type: string
       count:
-        description: "Number of private drafts to create (1–5)"
+        description: "Number of public Shorts to publish (1–5)"
         required: true
         default: 1
         type: number
@@ -22,11 +22,11 @@ permissions:
   id-token: write
 
 concurrency:
-  group: daily-private-drafts
+  group: daily-public-shorts
   cancel-in-progress: false
 
 jobs:
-  create-private-drafts:
+  publish-public-shorts:
     if: ${{ github.event_name == 'schedule' || inputs.confirm == 'RUN' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -38,7 +38,7 @@ jobs:
           VIDEO_COUNT: ${{ inputs.count || 5 }}
         run: |
           node --input-type=module <<'NODE'
-          const audience = "ai-media-automation-private-drafts";
+          const audience = "ai-media-automation-public-shorts";
           const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
           oidcUrl.searchParams.set("audience", audience);
           const oidcResponse = await fetch(oidcUrl, {
@@ -51,7 +51,7 @@ jobs:
           if (!Number.isInteger(count) || count < 1 || count > 5) {
             throw new Error("Video count must be an integer from 1 to 5");
           }
-          const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/github-actions`, {
+          const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-public-shorts/github-actions`, {
             method: "POST",
             headers: { Authorization: `Bearer ${oidcToken}`, "Content-Type": "application/json" },
             body: JSON.stringify({ count, categories: ["romantic", "information", "ai", "kids", "random"] }),
@@ -62,10 +62,10 @@ jobs:
           const job = JSON.parse(body);
           if (!job.jobId) throw new Error("API did not return a job ID");
           await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}\n`));
-          console.log(`Started private-draft job: ${job.jobId}`);
+          console.log(`Started public Shorts job: ${job.jobId}`);
           NODE
 
-      - name: Wait for private drafts to finish
+      - name: Wait for public Shorts publishing to finish
         env:
           API_BASE_URL: https://ai-media-automation-api.onrender.com
           JOB_ID: ${{ steps.start.outputs.job_id }}
@@ -81,7 +81,7 @@ jobs:
             });
             if (!oidcResponse.ok) throw new Error(`OIDC token request failed: HTTP ${oidcResponse.status}`);
             const { value: oidcToken } = await oidcResponse.json();
-            const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-private-drafts/${process.env.JOB_ID}/github-actions`, {
+            const response = await fetch(`${process.env.API_BASE_URL}/api/jobs/daily-public-shorts/${process.env.JOB_ID}/github-actions`, {
               headers: { Authorization: `Bearer ${oidcToken}` },
               signal: AbortSignal.timeout(30000)
             });
@@ -96,5 +96,5 @@ jobs:
             }
             await new Promise((resolve) => setTimeout(resolve, 30000));
           }
-          throw new Error("Timed out waiting for the private-draft job");
+          throw new Error("Timed out waiting for public Shorts publishing");
           NODE
