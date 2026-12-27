@@ -1,5 +1,4 @@
-// Start with one Hindi channel. Keep publishing disabled until official
-// YouTube OAuth is connected and each finished video is approved by the owner.
+// Public Hindi Shorts channel. Publishing is enabled by the Render runtime flag.
 export const channels = Object.freeze([
   {
     id: "hindi-lab",
@@ -7,7 +6,7 @@ export const channels = Object.freeze([
     language: "hi",
     market: "IN",
     timezone: "Asia/Kolkata",
-    enabled: false,
-    requiresHumanApproval: true
+    enabled: true,
+    requiresHumanApproval: false
   }
 ]);
