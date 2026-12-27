@@ -39,7 +39,7 @@ jobs:
         id: start
         env:
           API_BASE_URL: https://ai-media-automation-api.onrender.com
-          VIDEO_COUNT: ${{ inputs.count || 1 }}
+          VIDEO_COUNT: "1"
         run: |
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-public-shorts";
