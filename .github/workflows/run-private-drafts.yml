@@ -1,7 +1,7 @@
 name: Publish Original Hindi Shorts
 
 on:
-  # Automatic schedules are paused until the compromised YouTube OAuth token is rotated.
+  # Manual run remains available in the GitHub Actions UI.
   workflow_dispatch:
     inputs:
       confirm:
@@ -13,6 +13,9 @@ on:
         required: true
         default: 1
         type: number
+  # Secure alternative trigger: owner comments on the dedicated control issue.
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
@@ -24,7 +27,12 @@ concurrency:
 
 jobs:
   publish-public-shorts:
-    if: ${{ github.event_name == 'schedule' || inputs.confirm == 'RUN' }}
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm == 'RUN') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.number == 2 &&
+       github.event.comment.user.login == 'mramansingh1991-lang' &&
+       github.event.comment.body == '/publish-shorts RUN')
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -32,7 +40,7 @@ jobs:
         id: start
         env:
           API_BASE_URL: https://ai-media-automation-api.onrender.com
-          VIDEO_COUNT: ${{ inputs.count || 5 }}
+          VIDEO_COUNT: ${{ github.event_name == 'issue_comment' && '1' || inputs.count || 5 }}
         run: |
           node --input-type=module <<'NODE'
           const audience = "ai-media-automation-public-shorts";
@@ -58,7 +66,7 @@ jobs:
           if (!response.ok) throw new Error(`API rejected job: HTTP ${response.status}: ${body}`);
           const job = JSON.parse(body);
           if (!job.jobId) throw new Error("API did not return a job ID");
-          await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}\n`));
+          await import("node:fs").then(({ writeFileSync }) => writeFileSync(process.env.GITHUB_OUTPUT, `job_id=${job.jobId}\\n`));
           console.log(`Started public Shorts job: ${job.jobId}`);
           NODE
 
