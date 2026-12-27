@@ -27,7 +27,7 @@ test("refuses to render title cards when real footage is missing", async () => {
     await writeFile(audioPath, pcmToWav(Buffer.alloc(24000 * 2 * 6)));
     await assert.rejects(
       renderHindiShort({ audioPath, outputPath: path.join(workspace, "out.mp4"), workspace, title: "शीर्षक", hook: "हुक", clips: [] }),
-      /Static-card fallback is disabled/
+      /Exactly five licensed scene clips are required/
     );
   } finally {
     await rm(workspace, { recursive: true, force: true });
