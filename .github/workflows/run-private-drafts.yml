@@ -71,7 +71,7 @@ jobs:
           JOB_ID: ${{ steps.start.outputs.job_id }}
         run: |
           node --input-type=module <<'NODE'
-          const audience = "ai-media-automation-private-drafts";
+          const audience = "ai-media-automation-public-shorts";
           const deadline = Date.now() + 230 * 60 * 1000;
           while (Date.now() < deadline) {
             const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
