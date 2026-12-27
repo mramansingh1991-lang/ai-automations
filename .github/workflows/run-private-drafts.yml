@@ -13,7 +13,7 @@ on:
         required: true
         default: 1
         type: number
-  # One-shot retry trigger: use broad people/city/nature fallback queries.
+  # One-shot retry trigger: use throttled and cached Commons searches.
   push:
     branches: [main]
     paths:
