@@ -1,6 +1,6 @@
 import { env } from "../config/env.js";
 
-const timeoutSignal = () => AbortSignal.timeout(25000);
+const timeoutSignal = () => AbortSignal.timeout(45000);
 
 async function gemini(prompt) {
   if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
