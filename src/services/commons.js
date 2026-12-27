@@ -306,12 +306,13 @@ async function searchOpenverseImageScene(query, usedTitles) {
 
   const data = await response.json();
   const results = Array.isArray(data.results) ? data.results : [];
+  console.info(JSON.stringify({ event: "openverse_search_completed", query: searchTerm, resultCount: results.length }));
   for (const result of results) {
     const licenseCode = String(result.license || "").toLowerCase();
     const filetype = String(result.filetype || "").toLowerCase();
     const thumbnail = result.thumbnail;
     if (!result.id || usedTitles.has(result.id) || !["cc0", "by", "pdm"].includes(licenseCode) ||
-        !["jpg", "jpeg", "png", "webp"].includes(filetype) || result.mature === true ||
+        !["jpg", "jpeg", "png", "webp", "image/jpeg", "image/png", "image/webp"].includes(filetype) || result.mature === true ||
         Number(result.width) < 480 || Number(result.height) < 480 ||
         !safeMediaUrl(thumbnail)) continue;
     const license = licenseCode === "cc0" ? "CC0" :
@@ -319,6 +320,7 @@ async function searchOpenverseImageScene(query, usedTitles) {
       `CC BY ${result.license_version || "4.0"}`;
     const pageUrl = result.foreign_landing_url || result.detail_url;
     if (!pageUrl || !/^https:\/\//i.test(pageUrl)) continue;
+    console.info(JSON.stringify({ event: "openverse_image_selected", query: searchTerm, license, sourceId: result.id }));
     return {
       title: plainText(result.title || result.id),
       sourceId: result.id,
@@ -328,7 +330,7 @@ async function searchOpenverseImageScene(query, usedTitles) {
       licenseUrl: /^https:\/\//i.test(result.license_url || "") ? result.license_url : "",
       pageUrl,
       url: thumbnail,
-      mime: filetype === "png" ? "image/png" : filetype === "webp" ? "image/webp" : "image/jpeg",
+      mime: filetype.includes("png") ? "image/png" : filetype.includes("webp") ? "image/webp" : "image/jpeg",
       size: Number(result.filesize) || 0,
       attribution: plainText(result.attribution || "")
     };
