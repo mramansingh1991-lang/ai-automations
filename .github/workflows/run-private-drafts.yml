@@ -13,7 +13,7 @@ on:
         required: true
         default: 1
         type: number
-  # One-shot retry trigger: use aircraft fallbacks and common-scene prompt.
+  # One-shot retry trigger: use broad people/city/nature fallback queries.
   push:
     branches: [main]
     paths:
